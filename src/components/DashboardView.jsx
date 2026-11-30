@@ -19,6 +19,7 @@ import { board, dueInfo, moveItem } from '../services/board';
 import { quotes, dayOffset } from '../services/quotes';
 import { PageHeader, Card, CardHeader, LinkButton, Empty, StreakIcon } from './ui';
 import MeetingsToday from './MeetingsToday';
+import PostNotesToday from './PostNotesToday';
 import { ExtraIncomeForm } from './MoneyOverview';
 
 const QUICK_ACTIONS = [
@@ -595,6 +596,8 @@ export default function DashboardView({
                   )}
                 </div>
               </Card>
+
+              <PostNotesToday setActiveTab={setActiveTab} />
 
               <StreakCard version={tasksVersion} onOpen={() => setActiveTab('tasks')} />
             </div>
