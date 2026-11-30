@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
-  Check, ChevronRight, ChevronLeft, Plus, Repeat2, Play, Square, CalendarClock, CalendarRange, KanbanSquare, Quote, TrendingUp, CircleDollarSign,
+  Check, ChevronRight, Plus, Repeat2, Play, Square, CalendarClock, CalendarRange, KanbanSquare, TrendingUp, CircleDollarSign,
   CheckSquare, Timer, X, CornerDownLeft, AlertCircle, Zap,
 } from 'lucide-react';
 import {
@@ -50,50 +50,36 @@ function ProgressRing({ value, label, sub, onClick }) {
   );
 }
 
-/* Your saved quotes, one after another. Pauses while hovered. */
-function QuoteRotator({ onOpen }) {
+/* Your saved quotes, one quiet line under the greeting. Rotates every
+   15s, pauses while hovered, click to open Quotes. Hidden when there are none. */
+function QuoteLine({ onOpen }) {
   const all = quotes.useAll();
   const len = all.length;
   const [i, setI] = useState(() => dayOffset(quotes.getAll().length));
   const [fading, setFading] = useState(false);
   const [paused, setPaused] = useState(false);
 
-  const go = d => {
-    if (len < 2) return;
-    setFading(true);
-    setTimeout(() => { setI(x => (x + d + len) % len); setFading(false); }, 220);
-  };
   useEffect(() => {
     if (len < 2 || paused) return;
-    const t = setInterval(() => go(1), 15000);
+    const t = setInterval(() => {
+      setFading(true);
+      setTimeout(() => { setI(x => (x + 1) % len); setFading(false); }, 220);
+    }, 15000);
     return () => clearInterval(t);
-  }, [len, paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [len, paused]);
 
-  if (!len) {
-    return (
-      <button onClick={onOpen} className="panel panel-hover w-full px-4 py-3 text-left flex items-center gap-3 cursor-pointer">
-        <Quote size={14} className="text-slate-500" />
-        <span className="text-[13px] text-slate-500">Add a few quotes and they'll show up here, one after another.</span>
-      </button>
-    );
-  }
+  if (!len) return null;
   const q = all[i % len];
+  const by = q.author && q.author !== 'Unknown' ? ` — ${q.author}` : '';
   return (
-    <div className="panel px-4 py-3.5 flex items-center gap-3" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
-      <Quote size={14} className="text-slate-500 shrink-0 self-start mt-1" />
-      <figure className="flex-1 min-w-0 transition-[opacity,transform] duration-200"
-        style={{ opacity: fading ? 0 : 1, transform: fading ? 'translateY(3px)' : 'none' }}>
-        <blockquote className="text-[14px] leading-relaxed text-slate-200">{q.text}</blockquote>
-        {q.author && q.author !== 'Unknown' && <figcaption className="text-[12.5px] text-slate-500 mt-1">— {q.author}</figcaption>}
-      </figure>
-      {len > 1 && (
-        <div className="flex items-center gap-0.5 shrink-0 self-start">
-          <button onClick={() => go(-1)} className="icon-btn !w-7 !h-7" aria-label="Previous quote"><ChevronLeft size={14} /></button>
-          <span className="text-[11.5px] text-slate-600 tabular-nums w-9 text-center">{(i % len) + 1}/{len}</span>
-          <button onClick={() => go(1)} className="icon-btn !w-7 !h-7" aria-label="Next quote"><ChevronRight size={14} /></button>
-        </div>
-      )}
-    </div>
+    <button onClick={onOpen} title="Open Quotes"
+      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
+      className="block max-w-[640px] mt-1.5 text-left cursor-pointer transition-[opacity,transform] duration-200"
+      style={{ opacity: fading ? 0 : 1, transform: fading ? 'translateY(2px)' : 'none' }}>
+      <span className="text-[13px] italic leading-snug text-slate-500 hover:text-slate-300 transition-colors line-clamp-2">
+        “{q.text}”{by}
+      </span>
+    </button>
   );
 }
 
@@ -409,6 +395,7 @@ export default function DashboardView({
                 </p>
                 <h2 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.03em] text-slate-50 mt-1">{greetingFor(clock.getHours())}.</h2>
                 <p className="text-[13.5px] text-slate-400 mt-0.5">{summary.length ? summary.join(' · ') : 'A clear day. Add a task or start a timer.'}</p>
+                <QuoteLine onOpen={() => setActiveTab('quotes')} />
                 <div className="flex flex-wrap items-center gap-2 mt-4">
                   {QUICK_ACTIONS.map(a => {
                     const on = quickMode === a.id;
@@ -603,7 +590,6 @@ export default function DashboardView({
             </div>
           </div>
 
-          <QuoteRotator onOpen={() => setActiveTab('quotes')} />
         </div>
       </div>
     </div>
