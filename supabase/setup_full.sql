@@ -368,6 +368,19 @@ END $$;
 
 -- ════════════════════════════════════════════════════════════════════
 -- 5. REALTIME — tell open devices the moment something changes
+-- Posts: notes for the daily posting job (see migrations/008_post_notes.sql)
+CREATE TABLE IF NOT EXISTS public.post_notes (
+    id UUID PRIMARY KEY,
+    text TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    used_at TEXT,
+    used_in TEXT DEFAULT '',
+    channel TEXT DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+ALTER TABLE public.post_notes DISABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.post_notes TO anon, authenticated;
+
 -- ════════════════════════════════════════════════════════════════════
 DO $$
 DECLARE
@@ -380,7 +393,7 @@ BEGIN
     'applications', 'ideas', 'tasks', 'task_completions', 'subtask_completions',
     'project_ideas', 'quotes', 'daily_notes', 'board_items', 'companies',
     'focus_sessions', 'transactions', 'income_sources', 'emis', 'investments',
-    'loans', 'income_ideas', 'app_settings', 'meetings'
+    'loans', 'income_ideas', 'app_settings', 'meetings', 'post_notes'
   ] LOOP
     IF to_regclass('public.' || t) IS NOT NULL AND NOT EXISTS (
       SELECT 1 FROM pg_publication_tables

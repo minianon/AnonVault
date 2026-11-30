@@ -21,6 +21,7 @@ import { companies } from './services/work';
 import { board, addItem as addBoardItem } from './services/board';
 import { ideas as ideaStore, stepsIn } from './services/ideas';
 import { quotes as quoteStore } from './services/quotes';
+import { postNotes as postNoteStore, isUsed as isPostNoteUsed } from './services/postNotes';
 import { sessions as focusStore } from './services/focus';
 import { meetings as meetingStore, meetingsOn } from './services/meetings';
 import { syncPrefs } from './services/prefs';
@@ -49,6 +50,7 @@ function syncLocalFirstStores() {
     board.sync(),
     quoteStore.sync(),
     meetingStore.sync(),
+    postNoteStore.sync(),
   ]).then(result => {
     // e.g. old "Quotex" income logged as Other → Trade (once; syncs up).
     applyIncomeRules();
@@ -78,6 +80,7 @@ const IdeasSection   = lazyView(() => import('./components/IdeasSection'));
 const TasksView      = lazyView(() => import('./components/TasksView'));
 const BoardView      = lazyView(() => import('./components/BoardView'));
 const QuotesView     = lazyView(() => import('./components/QuotesView'));
+const PostsView      = lazyView(() => import('./components/PostsView'));
 const CalendarView   = lazyView(() => import('./components/CalendarView'));
 const DashboardView  = lazyView(() => import('./components/DashboardView'));
 const ReviewView     = lazyView(() => import('./components/ReviewView'));
@@ -567,6 +570,7 @@ function AppInner() {
   const [applications, setApplications] = useState([]);
   const ideas = ideaStore.useAll();
   const meetingList = meetingStore.useAll();
+  const postNoteList = postNoteStore.useAll();
   const [projectIdeas, setProjectIdeas] = useState([]);
   const [projectIdeasCount, setProjectIdeasCount] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -816,6 +820,7 @@ function AppInner() {
       board_items: () => board.sync(),
       quotes: () => quoteStore.sync(),
       meetings: () => meetingStore.sync(),
+      post_notes: () => postNoteStore.sync(),
       applications: reloadApps,
       project_ideas: reloadProjectIdeas,
     };
@@ -1083,6 +1088,7 @@ function AppInner() {
     totalProjectIdeas: projectIdeasCount,
     boardOpen: boardItems.filter(i => i.status !== 'done').length,
     meetingsToday: meetingsOn(meetingList, todayDateStr()).length,
+    postNotesWaiting: postNoteList.filter(n => !isPostNoteUsed(n)).length,
   };
 
 
@@ -1182,6 +1188,9 @@ function AppInner() {
 
               <div {...panel('quotes')}><Suspense fallback={<ViewFallback />}>
                 <QuotesView onLock={handleLock} onMenuToggle={menu} showToast={showToast} />
+              </Suspense></div>
+              <div {...panel('posts')}><Suspense fallback={<ViewFallback />}>
+                <PostsView onLock={handleLock} onMenuToggle={menu} showToast={showToast} />
               </Suspense></div>
               <div {...panel('ideas')}><Suspense fallback={<ViewFallback />}>
                 <IdeasSection

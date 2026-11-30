@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard, CheckSquare, Timer, Wallet, KanbanSquare, Lightbulb, CalendarRange, BarChart3, Quote, CalendarDays,
+  LayoutDashboard, CheckSquare, Timer, Wallet, KanbanSquare, Lightbulb, CalendarRange, BarChart3, Quote, CalendarDays, Megaphone,
 } from 'lucide-react';
 
 /* Primary sections, in sidebar order. Number keys 1–9 and 0 follow this order.
@@ -16,4 +16,6 @@ export const NAV = [
   { id: 'timeline',  label: 'Hackathons', icon: CalendarRange, countKey: 'upcomingApplications', group: 'Collect' },
   { id: 'review',    label: 'Review',     icon: BarChart3, group: 'Reflect' },
   { id: 'quotes',    label: 'Quotes',     icon: Quote, group: 'Reflect' },
+  // After Quotes so number keys 1–0 keep their sections (Posts has no number key).
+  { id: 'posts',     label: 'Posts',      icon: Megaphone, countKey: 'postNotesWaiting', group: 'Share' },
 ];
