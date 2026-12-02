@@ -86,10 +86,10 @@ function QuoteLine({ onOpen }) {
   return (
     <button onClick={onOpen} title="Open Quotes"
       onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
-      className="block max-w-[640px] mt-1.5 text-left cursor-pointer transition-[opacity,transform] duration-200"
+      className="group/quote block max-w-[600px] mt-3.5 pl-3 border-l-2 border-white/[0.08] hover:border-white/[0.2] text-left cursor-pointer transition-[opacity,transform,border-color] duration-200"
       style={{ opacity: fading ? 0 : 1, transform: fading ? 'translateY(2px)' : 'none' }}>
-      <span className="text-[13px] italic leading-snug text-slate-500 hover:text-slate-300 transition-colors line-clamp-2">
-        “{q.text}”{by}
+      <span className="text-[13px] leading-snug text-slate-400 group-hover/quote:text-slate-200 transition-colors line-clamp-2">
+        “{q.text}”{by && <span className="text-slate-600">{by}</span>}
       </span>
     </button>
   );
@@ -396,19 +396,15 @@ export default function DashboardView({
 
   const clock = new Date(now);
   const summary = [];
-  if (tasks.length) summary.push(done === tasks.length ? 'All tasks done' : `${tasks.length - done} task${tasks.length - done === 1 ? '' : 's'} left`);
-  if (overdueCount) summary.push(`${overdueCount} need${overdueCount === 1 ? 's' : ''} attention`);
-  if (running.length) summary.push(`${running.length} timer${running.length === 1 ? '' : 's'} running`);
+  if (tasks.length && done === tasks.length) summary.push({ text: 'All tasks done', dot: 'bg-emerald-400' });
+  if (overdueCount) summary.push({ text: `${overdueCount} overdue`, dot: 'bg-rose-400' });
+  else if (attention.length) summary.push({ text: `${attention.length} need${attention.length === 1 ? 's' : ''} attention`, dot: 'bg-amber-400' });
+  if (running.length) summary.push({ text: `${running.length} timer${running.length === 1 ? '' : 's'} running`, dot: 'bg-emerald-400 animate-pulse' });
+  if (!summary.length) summary.push({ text: 'Nothing urgent', dot: 'bg-slate-500' });
 
   return (
     <div className="h-full flex flex-col">
-      <PageHeader title="Today"
-        stats={[
-          { value: tasks.length - done, label: 'tasks left' },
-          { value: overdueCount, label: 'urgent', tone: 'bad' },
-          { value: running.length, label: 'running', tone: 'good' },
-        ]}
-        onMenuToggle={onMenuToggle} onLock={onLock} />
+      <PageHeader title="Today" onMenuToggle={onMenuToggle} onLock={onLock} />
 
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-[1100px] mx-auto px-4 lg:px-6 py-6 space-y-5 reveal-stagger">
@@ -424,10 +420,16 @@ export default function DashboardView({
                   <span className="text-slate-700 mx-1.5">·</span>
                   <span className="font-mono tabular-nums">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                 </p>
-                <h2 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.03em] text-slate-50 mt-1">{greetingFor(clock.getHours())}.</h2>
-                <p className="text-[13.5px] text-slate-400 mt-0.5">{summary.length ? summary.join(' · ') : 'A clear day. Add a task or start a timer.'}</p>
+                <h2 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.03em] text-slate-50 mt-1 leading-tight">{greetingFor(clock.getHours())}.</h2>
+                <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                  {summary.map(x => (
+                    <span key={x.text} className="h-6 px-2 rounded-md border border-white/[0.07] bg-white/[0.03] text-[12px] text-slate-300 inline-flex items-center gap-1.5">
+                      <span className={`w-1.5 h-1.5 rounded-full ${x.dot}`} />{x.text}
+                    </span>
+                  ))}
+                </div>
                 <QuoteLine onOpen={() => openNotes(setActiveTab, 'quotes')} />
-                <div className="flex flex-wrap items-center gap-2 mt-4">
+                <div className="flex flex-wrap items-center gap-2 mt-5">
                   {QUICK_ACTIONS.map(a => {
                     const on = quickMode === a.id;
                     return a.inline ? (
@@ -509,12 +511,6 @@ export default function DashboardView({
               <Card className="overflow-hidden">
                 <CardHeader icon={CheckSquare} title="Today's tasks" meta={tasks.length ? `${done}/${tasks.length}` : null}
                   action={<LinkButton onClick={() => setActiveTab('tasks')}>Checklist <ChevronRight size={12} /></LinkButton>} />
-                {tasks.length > 0 && (
-                  <div className="mx-4 mb-2 h-1 rounded-full bg-white/[0.05] overflow-hidden">
-                    <div className="h-full rounded-full transition-[width] duration-500"
-                      style={{ width: `${(done / tasks.length) * 100}%`, background: done === tasks.length ? 'var(--ok)' : 'rgba(255,255,255,0.5)' }} />
-                  </div>
-                )}
                 <form onSubmit={addTask} className="mx-4 mb-1 flex items-center gap-2 h-9 px-2.5 rounded-lg border border-dashed border-white/[0.1] focus-within:border-white/[0.2] focus-within:border-solid transition-colors">
                   <Plus size={14} className="text-slate-500" />
                   <input ref={taskInputRef} value={newTask} onChange={e => setNewTask(e.target.value)}
@@ -570,14 +566,6 @@ export default function DashboardView({
               <Card className="overflow-hidden">
                 <CardHeader icon={AlertCircle} title="Needs attention" meta={attention.length || null}
                   action={<LinkButton onClick={() => setActiveTab('calendar')}>Calendar <ChevronRight size={12} /></LinkButton>} />
-                {/* log extra income without leaving Today */}
-                <div className="mx-4 mb-3 rounded-xl border border-white/[0.06] bg-white/[0.015] p-3">
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-[12.5px] font-medium text-slate-300 inline-flex items-center gap-1.5"><TrendingUp size={13} className="text-emerald-400" />Log extra income</span>
-                    {extraToday > 0 && <span className="text-[12px] text-emerald-300 tabular-nums">+{fmt(extraToday)} today</span>}
-                  </div>
-                  <ExtraIncomeForm compact onSubmit={logExtra} />
-                </div>
                 {attention.length === 0 ? (
                   <p className="px-4 pb-4 text-[12.5px] text-slate-500">Nothing due — no overdue cards, close deadlines or open payments.</p>
                 ) : (
@@ -594,11 +582,11 @@ export default function DashboardView({
                             <p className="text-[11.5px] text-slate-500 truncate">{[K.label, a.sub].filter(Boolean).join(' · ')}</p>
                           </button>
                           {a.when && (
-                            <span className={`text-[11.5px] tabular-nums shrink-0 ${a.tone === 'bad' ? 'text-rose-400' : a.tone === 'warn' ? 'text-amber-400' : 'text-slate-500'}`}>{a.when}</span>
+                            <span className={`text-[11.5px] tabular-nums shrink-0 text-right ${a.tone === 'bad' ? 'text-rose-400' : a.tone === 'warn' ? 'text-amber-400' : 'text-slate-500'}`}>{a.when}</span>
                           )}
                           {a.action && (
                             <button onClick={a.action.run}
-                              className="h-7 px-2.5 rounded-md text-[12px] text-slate-300 border border-white/[0.1] hover:bg-white/[0.07] hover:text-slate-50 cursor-pointer shrink-0 transition-colors">
+                              className="h-7 w-[76px] rounded-md text-[12px] text-slate-300 border border-white/[0.1] hover:bg-white/[0.07] hover:text-slate-50 cursor-pointer shrink-0 transition-colors">
                               {a.action.label}
                             </button>
                           )}
@@ -646,6 +634,12 @@ export default function DashboardView({
                     </div>
                   )}
                 </div>
+              </Card>
+
+              <Card>
+                <CardHeader icon={TrendingUp} title="Extra income" meta={extraToday > 0 ? `+${fmt(extraToday)} today` : null}
+                  action={<LinkButton onClick={() => setActiveTab('money')}>Money <ChevronRight size={12} /></LinkButton>} />
+                <div className="px-4 pb-4"><ExtraIncomeForm compact onSubmit={logExtra} /></div>
               </Card>
 
               <StreakCard version={tasksVersion} onOpen={() => setActiveTab('tasks')} />

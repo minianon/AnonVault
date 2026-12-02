@@ -209,10 +209,6 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
   const selDate = new Date(selected + 'T00:00:00');
   const focusMs = totalForDay(focusList, selDate);
 
-  // header counts for the month (or week) on screen
-  const inMonth = [...byDate.entries()].filter(([d]) => (view === 'month' ? d.startsWith(month) : d >= rangeFrom && d <= rangeTo)).flatMap(([, l]) => l);
-  const count = k => inMonth.filter(e => e.kind === k && !e.done).length;
-
   const go = d => { setMonth(d.slice(0, 7)); setWeekStart(ymdOf(mondayOf(new Date(d + 'T00:00:00')))); setSelected(d); };
   const changeView = v => {
     setView(v);
@@ -375,12 +371,6 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
   return (
     <div className="h-full flex flex-col">
       <PageHeader title="Calendar"
-        stats={[
-          { value: count('meeting'), label: 'meetings' },
-          { value: count('hackathon'), label: 'deadlines', tone: 'warn' },
-          { value: count('card'), label: 'cards due' },
-          { value: count('idea'), label: 'idea deadlines' },
-        ]}
         onMenuToggle={onMenuToggle} onLock={onLock}
         actions={<>
           <div className="hidden sm:block">
@@ -602,15 +592,20 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
               </div>
 
               <form onSubmit={addOnDay} className="px-3 pt-3">
-                <div className="flex items-center gap-2 h-9 px-2.5 rounded-lg border border-dashed border-white/[0.1] focus-within:border-white/[0.2] focus-within:border-solid transition-colors">
-                  <Plus size={14} className="text-slate-500" />
-                  <input ref={addInputRef} value={draft} onChange={e => setDraft(e.target.value)} placeholder={addAs === 'task' ? 'Add a task on this day…' : addAs === 'meeting' ? 'Add a meeting… e.g. standup at 10' : 'Add a card on this day…'}
-                    className="flex-1 min-w-0 bg-transparent text-[13px] text-slate-100 placeholder:text-slate-500 outline-none" />
-                  <div className="flex items-center p-0.5 rounded-md bg-white/[0.04] border border-white/[0.06] shrink-0" role="radiogroup" aria-label="Add as">
+                <div className="rounded-xl border border-white/[0.09] bg-black/20 focus-within:border-white/[0.2] transition-colors">
+                  <div className="flex items-center gap-2 px-2.5 h-10">
+                    <Plus size={14} className="text-slate-500 shrink-0" />
+                    <input ref={addInputRef} value={draft} onChange={e => setDraft(e.target.value)} placeholder={addAs === 'task' ? 'Add a task on this day…' : addAs === 'meeting' ? 'Add a meeting… e.g. standup at 10' : 'Add a card on this day…'}
+                      className="flex-1 min-w-0 bg-transparent text-[13px] text-slate-100 placeholder:text-slate-500 outline-none" />
+                  </div>
+                  <div className="flex items-center gap-1 px-2 py-1.5 border-t border-white/[0.05]" role="radiogroup" aria-label="Add as">
+                    <span className="text-[11.5px] text-slate-500 mx-1">Add as</span>
                     {[['card', 'Card'], ['task', 'Task'], ['meeting', 'Meeting']].map(([v, l]) => (
-                      <button key={v} type="button" role="radio" aria-checked={addAs === v} onClick={() => setAddAs(v)}
-                        className={`h-5 px-1.5 rounded text-[11px] cursor-pointer transition-colors ${addAs === v ? 'bg-white/[0.1] text-slate-100' : 'text-slate-500 hover:text-slate-300'}`}>{l}</button>
+                      <button key={v} type="button" role="radio" aria-checked={addAs === v} onClick={() => { setAddAs(v); addInputRef.current?.focus(); }}
+                        className={`h-6 px-2 rounded-md text-[11.5px] cursor-pointer transition-colors ${addAs === v ? 'bg-white/[0.1] text-slate-100' : 'text-slate-500 hover:text-slate-200 hover:bg-white/[0.04]'}`}>{l}</button>
                     ))}
+                    <button type="submit" disabled={!draft.trim()}
+                      className="ml-auto btn-primary h-6 px-2.5 rounded-md text-[12px] cursor-pointer disabled:opacity-40 disabled:cursor-default">Add</button>
                   </div>
                 </div>
               </form>
