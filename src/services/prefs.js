@@ -73,6 +73,7 @@ export function setPref(key, value) {
   notify();
   if (!getSupabaseClient()) return;
   const p = loadPending(); p.add(key); savePending(p);
+  changedDuringSync.forEach(c => c.add(key));
   pushPref(key);
 }
 
@@ -103,6 +104,11 @@ export function usePref(key, fallback) {
   return [value, set];
 }
 
+// Keys changed here while a sync waits on the server: their upload can
+// finish before the reply, so the pending set alone would miss them and the
+// server's older copy would win.
+const changedDuringSync = new Set();
+
 /**
  * Pull other devices' values, then push anything that only exists here.
  * Never throws.
@@ -110,10 +116,13 @@ export function usePref(key, fallback) {
 export async function syncPrefs() {
   const client = getSupabaseClient();
   if (!client) return;
+  const changedKeys = new Set();
+  changedDuringSync.add(changedKeys);
   try {
+    const pendingBefore = loadPending();
     const { data, error } = await client.from(TABLE).select('key, value');
     if (error) throw error;
-    const pending = loadPending();
+    const pending = new Set([...pendingBefore, ...changedKeys, ...loadPending()]);
     const remote = new Map((data || []).map(r => [r.key, r.value]));
     let changed = false;
     for (const [key, value] of remote) {
@@ -129,5 +138,7 @@ export async function syncPrefs() {
     for (const key of toPush) await pushPref(key);
   } catch (err) {
     reportSyncIssue('prefs', 'Settings could not sync — run supabase/setup_full.sql to create the app_settings table.', err?.message || err);
+  } finally {
+    changedDuringSync.delete(changedKeys);
   }
 }

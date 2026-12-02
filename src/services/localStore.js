@@ -124,13 +124,20 @@ export function createCollection({ storageKey, table, sort }) {
     }
   }
 
+  // One map per sync() in progress: rows changed here while it waits on the
+  // server. Their upload can finish before the reply, so pending alone misses them.
+  const changedDuringSync = new Set();
+  const noteChange = (id, op) => changedDuringSync.forEach(m => m.set(id, op));
+
   function pushRow(row) {
     if (!getSupabaseClient() || !table) return;
+    noteChange(row.id, 'upsert');
     setPending(row.id, 'upsert');
     upsertRemote([row]).then(ok => { if (ok) { setPending(row.id, null); markSynced([row.id]); } });
   }
   function pushDelete(id) {
     if (!getSupabaseClient() || !table) return;
+    noteChange(id, 'delete');
     setPending(id, 'delete');
     deleteRemote(id).then(ok => { if (ok) { setPending(id, null); markSynced([id], false); } });
   }
@@ -185,11 +192,17 @@ export function createCollection({ storageKey, table, sort }) {
     async sync() {
       const client = getSupabaseClient();
       if (!client || !table) return;
+      const changed = new Map();
+      changedDuringSync.add(changed);
       try {
+        // Taken before asking the server: the answer reflects the moment the
+        // query ran, so a row saved while it was in flight must not be judged
+        // against it (it would look "deleted elsewhere", or its edit reverted).
         const syncedBefore = loadSynced();
+        const pendingBefore = loadPending();
         const { data, error } = await client.from(table).select('*');
         if (error) throw error;
-        const pending = loadPending();
+        const pending = { ...pendingBefore, ...Object.fromEntries(changed), ...loadPending() };
         const remote = new Map((data || []).map(r => [r.id, r]));
         const local = new Map(items.map(i => [i.id, i]));
 
@@ -200,11 +213,10 @@ export function createCollection({ storageKey, table, sort }) {
           if (l && pending[id] === 'upsert') merged.push(l);
           else merged.push(l ? { ...l, ...r } : r);
         }
-        const synced = loadSynced();
         const missing = items.filter(i => !remote.has(i.id));
-        // New here (never reached the server) → keep and upload.
+        // New here (never reached the server before this sync began) → keep and upload.
         // Was on the server, now gone, and not edited here since → deleted elsewhere.
-        const localOnly = missing.filter(i => !synced.has(i.id) || pending[i.id] === 'upsert');
+        const localOnly = missing.filter(i => !syncedBefore.has(i.id) || pending[i.id] === 'upsert');
         commit([...merged, ...localOnly]);
 
         const nowSynced = new Set([...remote.keys()].filter(id => pending[id] !== 'delete'));
@@ -224,6 +236,8 @@ export function createCollection({ storageKey, table, sort }) {
         saveSynced(nowSynced);
       } catch (err) {
         reportSyncIssue(`${table}-load`, `Couldn't load "${table}" from Supabase — showing what this device has. Run supabase/setup_full.sql if the table is missing.`, err?.message || err);
+      } finally {
+        changedDuringSync.delete(changed);
       }
     },
   };
