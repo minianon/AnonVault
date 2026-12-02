@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Search, CornerDownLeft, Plus, CalendarRange, Lightbulb, CheckSquare, KanbanSquare,
-  ArrowRight, Play, Wallet, Square, Timer, Quote, CircleDollarSign, CalendarClock, TrendingUp, HandCoins,
+  ArrowRight, Play, Wallet, Square, Timer, Quote, CircleDollarSign, CalendarClock, TrendingUp, HandCoins, Bookmark,
 } from 'lucide-react';
 import { NAV } from '../nav';
 import { startSession, stopAll, sessions, isRunning, durationMs, formatDuration } from '../services/focus';
@@ -9,6 +9,7 @@ import {
   transactions, formatMoney, ymd, categoryMeta, incomeSources, emis, investments, loans, incomeIdeas,
 } from '../services/money';
 import { quotes as quoteStore } from '../services/quotes';
+import { snippets as snippetStore } from '../services/snippets';
 import { getAllTasksSync } from '../services/tasks';
 import { openCard } from '../utils/jump';
 import { addItem } from '../services/board';
@@ -32,6 +33,7 @@ const KIND_META = {
   invest:    { icon: TrendingUp,    label: 'Investment' },
   loan:      { icon: HandCoins,     label: 'Lending' },
   quote:     { icon: Quote,         label: 'Quote' },
+  snippet:   { icon: Bookmark,      label: 'Snippet' },
 };
 
 /* Bold the part of a result that matched, so it's clear why it's there. */
@@ -86,6 +88,7 @@ export default function CommandPalette({
   const loanList = loans.useAll();
   const incomeIdeaList = incomeIdeas.useAll();
   const quoteList = quoteStore.useAll();
+  const snippetList = snippetStore.useAll();
 
   useEffect(() => {
     if (!open) return;
@@ -161,6 +164,8 @@ export default function CommandPalette({
     ]);
     group('Quotes', quoteList.filter(x => hit(x.text, x.author))
       .map(x => ({ kind: 'quote', id: 'q-' + x.id, title: x.text, tab: 'quotes', meta: x.author })));
+    group('Snippets', snippetList.filter(x => hit(x.text, x.source))
+      .map(x => ({ kind: 'snippet', id: 'sn-' + x.id, title: x.text, tab: 'snippets' })));
     for (const s of NAV) {
       if (hit(s.label)) out.push({ kind: 'section', id: 'sec-' + s.id, title: s.label, tab: s.id, group: 'Navigate' });
     }
@@ -181,7 +186,7 @@ export default function CommandPalette({
     out.push({ kind: 'action', id: 'new-idea', title: `Save idea “${raw}”`, action: 'idea', group: 'Actions' });
 
     return out.slice(0, 40);
-  }, [query, tasks, applications, ideas, boardItems, running.length, allSessions, txList, sourceList, emiList, investList, loanList, incomeIdeaList, quoteList]);
+  }, [query, tasks, applications, ideas, boardItems, running.length, allSessions, txList, sourceList, emiList, investList, loanList, incomeIdeaList, quoteList, snippetList]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setCursor(0); }, [query]);

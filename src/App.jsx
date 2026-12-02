@@ -18,9 +18,10 @@ import { getTasksForDateSync, loadAllTasks, addTask } from './services/tasks';
 import { syncNotes } from './services/journal';
 import { transactions as moneyStore, incomeSources, investments, loans, incomeIdeas, emis, summarizeMonth, monthKey, formatMoney, applyIncomeRules } from './services/money';
 import { companies } from './services/work';
-import { board, addItem as addBoardItem } from './services/board';
+import { board, addItem as addBoardItem, toCardLinks, toCardImages } from './services/board';
 import { ideas as ideaStore, stepsIn } from './services/ideas';
 import { quotes as quoteStore } from './services/quotes';
+import { snippets as snippetStore } from './services/snippets';
 import { postNotes as postNoteStore, isUsed as isPostNoteUsed } from './services/postNotes';
 import { sessions as focusStore } from './services/focus';
 import { meetings as meetingStore, meetingsOn } from './services/meetings';
@@ -49,6 +50,7 @@ function syncLocalFirstStores() {
     companies.sync(),
     board.sync(),
     quoteStore.sync(),
+    snippetStore.sync(),
     meetingStore.sync(),
     postNoteStore.sync(),
   ]).then(result => {
@@ -80,10 +82,10 @@ const IdeasSection   = lazyView(() => import('./components/IdeasSection'));
 const TasksView      = lazyView(() => import('./components/TasksView'));
 const BoardView      = lazyView(() => import('./components/BoardView'));
 const QuotesView     = lazyView(() => import('./components/QuotesView'));
+const SnippetsView   = lazyView(() => import('./components/SnippetsView'));
 const PostsView      = lazyView(() => import('./components/PostsView'));
 const CalendarView   = lazyView(() => import('./components/CalendarView'));
 const DashboardView  = lazyView(() => import('./components/DashboardView'));
-const ReviewView     = lazyView(() => import('./components/ReviewView'));
 const CommandPalette = lazyView(() => import('./components/CommandPalette'));
 const FocusView      = lazyView(() => import('./components/FocusView'));
 const MoneyView      = lazyView(() => import('./components/MoneyView'));
@@ -762,6 +764,9 @@ function AppInner() {
       label: (idea.tags || [])[0] || 'Idea',
       status: 'todo',
       promoted_from: idea.id,
+      links: toCardLinks(idea.links),
+      images: toCardImages(idea.images),
+      due_date: idea.due_date || null,
     });
     if (!item) return false;
     ideaStore.update(idea.id, { status: 'ready' });
@@ -819,6 +824,7 @@ function AppInner() {
       companies: () => companies.sync(),
       board_items: () => board.sync(),
       quotes: () => quoteStore.sync(),
+      snippets: () => snippetStore.sync(),
       meetings: () => meetingStore.sync(),
       post_notes: () => postNoteStore.sync(),
       applications: reloadApps,
@@ -1042,33 +1048,6 @@ function AppInner() {
     };
   }, []);
 
-  // Once a week, nudge toward Review: Sunday evening shows this week,
-  // Monday shows last week. At most once per week, per device.
-  useEffect(() => {
-    if (!isAuthorized) return;
-    const now = new Date();
-    const dow = now.getDay();
-    const sunday = dow === 0 && now.getHours() >= 17;
-    const monday = dow === 1;
-    if (!sunday && !monday) return;
-    const monday0 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((dow + 6) % 7) - (monday ? 7 : 0));
-    const key = 'anonvault_review_nudge';
-    const week = monday0.toISOString().slice(0, 10);
-    try { if (localStorage.getItem(key) === week) return; } catch { return; }
-    const t = setTimeout(() => {
-      try { localStorage.setItem(key, week); } catch { /* fine */ }
-      showToast('info', monday ? 'Last week, in one page' : 'Your week, in one page',
-        'Hours, money, tasks and what slipped.', 12000, {
-          label: 'Open Review',
-          onClick: () => {
-            setActiveTab('review');
-            setTimeout(() => window.dispatchEvent(new CustomEvent('anonvault:review-period', { detail: { kind: 'week', offset: monday ? -1 : 0 } })), 60);
-          },
-        });
-    }, 2500);
-    return () => clearTimeout(t);
-  }, [isAuthorized, showToast]);
-
   const handleQuickAddIdea = async title => {
     if (!title) return;
     await handleAddIdea({ title, content: '', images: [], links: [], tags: [] });
@@ -1189,6 +1168,10 @@ function AppInner() {
               <div {...panel('quotes')}><Suspense fallback={<ViewFallback />}>
                 <QuotesView onLock={handleLock} onMenuToggle={menu} showToast={showToast} />
               </Suspense></div>
+
+              <div {...panel('snippets')}><Suspense fallback={<ViewFallback />}>
+                <SnippetsView onLock={handleLock} onMenuToggle={menu} showToast={showToast} />
+              </Suspense></div>
               <div {...panel('posts')}><Suspense fallback={<ViewFallback />}>
                 <PostsView onLock={handleLock} onMenuToggle={menu} showToast={showToast} />
               </Suspense></div>
@@ -1227,17 +1210,6 @@ function AppInner() {
                   onCreateChecklist={handleCreateChecklist}
                   initialSelectedAppId={initHackathonId}
                   onClearInitialSelectedApp={() => setInitHackathonId(null)}
-                />
-              </Suspense></div>
-
-              <div {...panel('review')}><Suspense fallback={<ViewFallback />}>
-                <ReviewView
-                  applications={applications}
-                  tasksVersion={tasksVersion}
-                  onLock={handleLock}
-                  onMenuToggle={menu}
-                  setActiveTab={setActiveTab}
-                  onPickDate={date => { setInitTaskDate(date); setActiveTab('tasks'); }}
                 />
               </Suspense></div>
             </div>
