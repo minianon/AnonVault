@@ -340,7 +340,6 @@ export default function DashboardView({
     showToast?.('success', 'Extra income added', `${fmt(t.amount)} · ${categoryMeta(t.category).label}`, 6000,
       { label: 'Undo', onClick: () => transactions.remove(t.id) });
   };
-  const overdueCount = attention.filter(a => a.tone === 'bad').length;
 
   /* ── hero ── */
   const [quickMode, setQuickMode] = useState(null); // null | an inline QUICK_ACTIONS id
@@ -397,10 +396,7 @@ export default function DashboardView({
   const clock = new Date(now);
   const summary = [];
   if (tasks.length && done === tasks.length) summary.push({ text: 'All tasks done', dot: 'bg-emerald-400' });
-  if (overdueCount) summary.push({ text: `${overdueCount} overdue`, dot: 'bg-rose-400' });
-  else if (attention.length) summary.push({ text: `${attention.length} need${attention.length === 1 ? 's' : ''} attention`, dot: 'bg-amber-400' });
   if (running.length) summary.push({ text: `${running.length} timer${running.length === 1 ? '' : 's'} running`, dot: 'bg-emerald-400 animate-pulse' });
-  if (!summary.length) summary.push({ text: 'Nothing urgent', dot: 'bg-slate-500' });
 
   return (
     <div className="h-full flex flex-col">
@@ -433,13 +429,13 @@ export default function DashboardView({
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 mt-3.5">
+                {summary.length > 0 && <div className="flex flex-wrap items-center gap-1.5 mt-3.5">
                   {summary.map(x => (
                     <span key={x.text} className="h-6 px-2 rounded-md border border-white/[0.07] bg-white/[0.03] text-[12px] text-slate-300 inline-flex items-center gap-1.5">
                       <span className={`w-1.5 h-1.5 rounded-full ${x.dot}`} />{x.text}
                     </span>
                   ))}
-                </div>
+                </div>}
                 <QuoteLine onOpen={() => openNotes(setActiveTab, 'quotes')} />
                 <div className="flex flex-wrap items-center gap-2 mt-5">
                   {QUICK_ACTIONS.map(a => {

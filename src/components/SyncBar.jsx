@@ -5,7 +5,7 @@
    devices without anyone noticing. */
 
 import { useEffect, useState } from 'react';
-import { CloudOff, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { pendingBySection } from '../services/syncStatus';
 
 export default function SyncBar({ onRetry }) {
@@ -35,14 +35,17 @@ export default function SyncBar({ onRetry }) {
   };
 
   return (
-    <div className="px-4 sm:px-6 min-h-10 py-1.5 bg-amber-500/[0.08] border-b border-amber-500/20 text-[13px] text-amber-200 flex items-center gap-3 shrink-0" role="status">
-      <CloudOff size={14} className="shrink-0" />
-      <span className="min-w-0 flex-1">
-        {total} change{total === 1 ? '' : 's'} only on this device{typeof navigator !== 'undefined' && !navigator.onLine ? ' (offline)' : ''}
-        <span className="text-amber-200/60"> · {detail}</span>
+    <div className="glass-header !h-auto min-h-10 px-4 sm:px-6 py-1.5 text-[12.5px] text-slate-300 flex items-center gap-2.5 shrink-0" role="status">
+      <span className="relative flex w-2 h-2 shrink-0" aria-hidden="true">
+        <span className="absolute inset-0 rounded-full bg-amber-400/60 animate-ping" />
+        <span className="relative w-2 h-2 rounded-full bg-amber-400" />
+      </span>
+      <span className="min-w-0 flex-1 truncate">
+        {total} change{total === 1 ? '' : 's'} not synced yet{typeof navigator !== 'undefined' && !navigator.onLine ? ' (offline)' : ''}
+        <span className="text-slate-500"> · {detail}</span>
       </span>
       <button onClick={retry} disabled={busy}
-        className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 text-amber-100 text-[12.5px] cursor-pointer disabled:opacity-60 shrink-0">
+        className="btn-ghost h-7 px-2.5 rounded-md text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0">
         <RefreshCw size={12} className={busy ? 'animate-spin' : ''} /> {busy ? 'Syncing' : 'Retry'}
       </button>
     </div>
