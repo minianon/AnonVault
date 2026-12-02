@@ -3,7 +3,7 @@ import {
   Search, CornerDownLeft, Plus, CalendarRange, Lightbulb, CheckSquare, KanbanSquare,
   ArrowRight, Play, Wallet, Square, Timer, Quote, CircleDollarSign, CalendarClock, TrendingUp, HandCoins, Bookmark,
 } from 'lucide-react';
-import { NAV } from '../nav';
+import { NAV, openNotes } from '../nav';
 import { startSession, stopAll, sessions, isRunning, durationMs, formatDuration } from '../services/focus';
 import {
   transactions, formatMoney, ymd, categoryMeta, incomeSources, emis, investments, loans, incomeIdeas,
@@ -163,9 +163,9 @@ export default function CommandPalette({
       ...loanList.filter(x => hit(x.person, x.note)).map(x => ({ kind: 'loan', id: 'loan-' + x.id, title: x.person, sub: formatMoney(x.amount), tab: 'money', moneyTab: 'lending', meta: x.direction })),
     ]);
     group('Quotes', quoteList.filter(x => hit(x.text, x.author))
-      .map(x => ({ kind: 'quote', id: 'q-' + x.id, title: x.text, tab: 'quotes', meta: x.author })));
+      .map(x => ({ kind: 'quote', id: 'q-' + x.id, title: x.text, notesTab: 'quotes', meta: x.author })));
     group('Snippets', snippetList.filter(x => hit(x.text, x.source))
-      .map(x => ({ kind: 'snippet', id: 'sn-' + x.id, title: x.text, tab: 'snippets' })));
+      .map(x => ({ kind: 'snippet', id: 'sn-' + x.id, title: x.text, notesTab: 'snippets' })));
     for (const s of NAV) {
       if (hit(s.label)) out.push({ kind: 'section', id: 'sec-' + s.id, title: s.label, tab: s.id, group: 'Navigate' });
     }
@@ -227,6 +227,7 @@ export default function CommandPalette({
           window.dispatchEvent(new CustomEvent('anonvault:money-tab', { detail: item.moneyTab }));
           break;
         }
+        if (item.notesTab) { openNotes(setActiveTab, item.notesTab); break; }
         if (item.ideasTab) {
           setActiveTab('ideas');
           window.dispatchEvent(new CustomEvent('anonvault:ideas-tab', { detail: item.ideasTab }));

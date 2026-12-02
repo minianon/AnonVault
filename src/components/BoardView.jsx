@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Plus, Search, Calendar, Trash2, ChevronLeft, ChevronRight, Check, AlignLeft, Download,
+  Plus, Search, Calendar, Trash2, ChevronLeft, ChevronRight, Check, AlignLeft, Download, Lightbulb,
   KanbanSquare, Link2, Image as ImageIcon, Play, Square, Timer, X, Loader2, Sparkles, Flag, Tag, Maximize2, ListPlus,
 } from 'lucide-react';
 import { addToChecklist } from '../utils/jump';
-import { board, COLUMNS, PRIORITIES, addItem, moveItem, dueInfo, toCardLinks, toCardImages } from '../services/board';
+import { board, COLUMNS, PRIORITIES, addItem, moveItem, dueInfo, toCardLinks, toCardImages, moveCardToIdeas } from '../services/board';
 import { sessions, startSession, stopSession, boardTime, formatDuration, useNow } from '../services/focus';
 import { parseCapture, formatWhen } from '../services/nlp';
 import { uploadImage } from '../services/images';
@@ -61,6 +61,13 @@ function ItemModal({ item, isNew = false, labels, onClose, showToast, time, now 
     }
     onClose();
   };
+  const toIdeas = () => {
+    // Save edits made in this dialog first, so they go to the idea too.
+    const card = { ...item, title: title.trim() || item.title, description: description.trim(), label: label.trim(), due_date: due || null, links, images };
+    const { undo } = moveCardToIdeas(card);
+    showToast?.('success', item.promoted_from ? 'Moved back to Ideas' : 'Moved to Ideas', card.title, 6000, { label: 'Undo', onClick: undo });
+    onClose();
+  };
   const remove = () => {
     board.remove(item.id);
     showToast?.('warning', 'Card deleted', item.title, 6000, { label: 'Undo', onClick: () => board.restore(item) });
@@ -78,6 +85,7 @@ function ItemModal({ item, isNew = false, labels, onClose, showToast, time, now 
     <Modal open onClose={onClose} title={isNew ? 'New card' : 'Card'} width={780}
       footer={<>
         {!isNew && <button onClick={remove} className="btn-danger h-8 px-3 rounded-lg text-[13px] cursor-pointer mr-auto inline-flex items-center gap-1.5"><Trash2 size={13} /><span className="hidden sm:inline">Delete</span></button>}
+        {!isNew && <button onClick={toIdeas} disabled={uploading} title="Move this card to Ideas" className="btn-ghost h-8 px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"><Lightbulb size={13} /><span className="hidden sm:inline">Move to Ideas</span></button>}
         {!isNew && (
           <button type="button" onClick={() => addToChecklist(title.trim() || item.title)} title="Add this to today's checklist"
             className="btn-ghost h-8 px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5">

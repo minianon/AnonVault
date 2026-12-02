@@ -14,10 +14,9 @@ import { addToChecklist } from '../utils/jump';
 import { PageHeader, Card, Empty, Segmented } from './ui';
 import { meetings as meetingStore, occurrencesBetween, timeRange, repeatLabel, linkHref, skipOccurrence, saveMeeting, formatTime } from '../services/meetings';
 import MeetingModal from './MeetingModal';
-import MeetingsView from './MeetingsView';
 import TimeGrid from './TimeGrid';
 
-const VIEW_OPTIONS = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }, { value: 'meetings', label: 'Meetings' }];
+const VIEW_OPTIONS = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }];
 
 /* What the Calendar shows: everything with a date to act on — meetings,
    the checklist, Board cards, hackathon deadlines and ideas with a
@@ -103,7 +102,11 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
   const [hidden, setHidden] = useState(() => new Set());
   const [draft, setDraft] = useState('');
   const [addAs, setAddAs] = useState('card');
-  const [view, setView] = useState(() => localStorage.getItem('anonvault_calendar_view') || 'month');
+  // 'meetings' was a Calendar view before Meetings became its own section.
+  const [view, setView] = useState(() => {
+    const v = localStorage.getItem('anonvault_calendar_view');
+    return VIEW_OPTIONS.some(o => o.value === v) ? v : 'month';
+  });
   const [weekStart, setWeekStart] = useState(() => ymdOf(mondayOf(new Date())));
   const [dragId, setDragId] = useState(null);
   const [dropKey, setDropKey] = useState(null);
@@ -344,14 +347,6 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
       showToast?.('success', 'Done', ev.title, 5000, { label: 'Undo', onClick: () => moveItem(ev.id, prev) });
     }
   };
-
-  // Meetings is the third view of the Calendar, with the same switcher on top.
-  if (view === 'meetings') {
-    return (
-      <MeetingsView onLock={onLock} onMenuToggle={onMenuToggle} showToast={showToast} title="Calendar"
-        viewSwitch={<Segmented size="sm" value={view} onChange={changeView} options={VIEW_OPTIONS} />} />
-    );
-  }
 
   return (
     <div className="h-full flex flex-col">

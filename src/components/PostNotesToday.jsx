@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Megaphone, ChevronRight, Plus } from 'lucide-react';
 import { postNotes, addPostNote, isUsed, NOTE_MAX } from '../services/postNotes';
 import { Card, CardHeader, LinkButton } from './ui';
+import { openNotes } from '../nav';
 
 /* Today card: jot a 1–2 line note for tomorrow's posts without leaving Today.
    Shows the latest waiting notes; the full list and Archive live in Posts. */
@@ -18,7 +19,7 @@ export default function PostNotesToday({ setActiveTab }) {
   return (
     <Card>
       <CardHeader icon={Megaphone} title="Post notes" meta={waiting.length ? `${waiting.length} waiting` : null}
-        action={<LinkButton onClick={() => setActiveTab('posts')}>Open <ChevronRight size={12} /></LinkButton>} />
+        action={<LinkButton onClick={() => openNotes(setActiveTab, 'posts')}>Open <ChevronRight size={12} /></LinkButton>} />
       <div className="px-4 pb-4 space-y-2">
         <form onSubmit={add} className="flex items-center gap-2">
           <input value={text} onChange={e => setText(e.target.value)} maxLength={NOTE_MAX}

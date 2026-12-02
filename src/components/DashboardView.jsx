@@ -20,6 +20,7 @@ import { quotes, dayOffset } from '../services/quotes';
 import { PageHeader, Card, CardHeader, LinkButton, Empty, StreakIcon } from './ui';
 import MeetingsToday from './MeetingsToday';
 import PostNotesToday from './PostNotesToday';
+import { openNotes } from '../nav';
 import { ExtraIncomeForm } from './MoneyOverview';
 
 const QUICK_ACTIONS = [
@@ -395,7 +396,7 @@ export default function DashboardView({
                 </p>
                 <h2 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.03em] text-slate-50 mt-1">{greetingFor(clock.getHours())}.</h2>
                 <p className="text-[13.5px] text-slate-400 mt-0.5">{summary.length ? summary.join(' · ') : 'A clear day. Add a task or start a timer.'}</p>
-                <QuoteLine onOpen={() => setActiveTab('quotes')} />
+                <QuoteLine onOpen={() => openNotes(setActiveTab, 'quotes')} />
                 <div className="flex flex-wrap items-center gap-2 mt-4">
                   {QUICK_ACTIONS.map(a => {
                     const on = quickMode === a.id;

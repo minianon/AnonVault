@@ -34,7 +34,7 @@ function EditModal({ item, onClose }) {
   );
 }
 
-export default function SnippetsView({ onLock, onMenuToggle, showToast }) {
+export default function SnippetsView({ onLock, onMenuToggle, showToast, headerExtra }) {
   const all = snippets.useAll();
   const [text, setText] = useState('');
   const [source, setSource] = useState('');
@@ -71,7 +71,7 @@ export default function SnippetsView({ onLock, onMenuToggle, showToast }) {
 
   return (
     <div className="h-full flex flex-col">
-      <PageHeader title="Snippets" stats={[{ value: all.length, label: 'saved', always: true }]} onMenuToggle={onMenuToggle} onLock={onLock} />
+      <PageHeader title="Notes" headerChildren={headerExtra} stats={[{ value: all.length, label: 'saved', always: true }]} onMenuToggle={onMenuToggle} onLock={onLock} />
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-[860px] mx-auto px-4 lg:px-6 py-6 space-y-5">
           <Card className="p-3">

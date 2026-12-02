@@ -35,7 +35,7 @@ function EditModal({ item, onClose }) {
   );
 }
 
-export default function PostsView({ onLock, onMenuToggle, showToast }) {
+export default function PostsView({ onLock, onMenuToggle, showToast, headerExtra }) {
   const all = postNotes.useAll();
   const [text, setText] = useState('');
   const [tab, setTab] = useState('waiting');
@@ -66,7 +66,7 @@ export default function PostsView({ onLock, onMenuToggle, showToast }) {
 
   return (
     <div className="h-full flex flex-col">
-      <PageHeader title="Posts"
+      <PageHeader title="Notes" headerChildren={headerExtra}
         stats={[{ value: waiting.length, label: 'waiting', always: true }, { value: archive.length, label: 'posted' }]}
         onMenuToggle={onMenuToggle} onLock={onLock} />
       <div className="flex-1 overflow-y-auto">
