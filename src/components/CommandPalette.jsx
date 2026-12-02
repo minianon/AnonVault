@@ -6,7 +6,7 @@ import {
 import { NAV, openNotes } from '../nav';
 import { startSession, stopAll, sessions, isRunning, durationMs, formatDuration } from '../services/focus';
 import {
-  transactions, formatMoney, ymd, categoryMeta, incomeSources, emis, investments, loans, incomeIdeas,
+  transactions, formatMoney, ymd, categoryMeta, incomeSources, emis, investments, loans, incomeIdeas, parseIncome,
 } from '../services/money';
 import { quotes as quoteStore } from '../services/quotes';
 import { snippets as snippetStore } from '../services/snippets';
@@ -46,20 +46,6 @@ function Mark({ text, q }) {
 
 const norm = v => (v || '').toString().toLowerCase();
 
-/* "500 topmate", "₹2,000 trade nifty", "1500 colab" → { amount, note, category }
-   for extra income. The kind comes from the words in the note. */
-function parseIncome(q) {
-  const m = q.trim().match(/^[₹$€£]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(.*)$/);
-  if (!m) return null;
-  const amount = parseFloat(m[1].replace(/,/g, ''));
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  const note = m[2].trim();
-  const n = note.toLowerCase();
-  const category = /\btrad(e|ing)\b|quotex|nifty|options|stock|crypto/.test(n) ? 'trade'
-    : /topmate|mentor|session|call/.test(n) ? 'topmate'
-    : /colab|collab|brand|sponsor/.test(n) ? 'colab' : 'other-in';
-  return { amount, note, category };
-}
 
 export default function CommandPalette({
   open,

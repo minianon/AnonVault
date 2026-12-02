@@ -4,7 +4,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Menu, Lock, X, ChevronDown, Check, Zap, Plus } from 'lucide-react';
+import { Menu, Lock, X, ChevronDown, Check, Zap, Plus, Archive } from 'lucide-react';
 
 /* Themed replacement for <select>. The menu is portalled to <body> with
    fixed positioning so it is never clipped by a modal or a scrolling card,
@@ -228,13 +228,12 @@ export function PageHeader({ title, subtitle, stats, onMenuToggle, onLock, actio
             <Menu size={16} />
           </button>
         )}
-        <div className="min-w-0 flex items-baseline gap-2.5">
-          <h1 className="text-[15px] font-semibold text-slate-100 tracking-[-0.01em] whitespace-nowrap shrink-0">{title}</h1>
-          {stats ? <HeaderStats stats={stats} />
-            : subtitle && <span className="hidden sm:inline text-[13px] text-slate-500 truncate">{subtitle}</span>}
-        </div>
+        <h1 className="text-[15px] font-semibold text-slate-100 tracking-[-0.01em] whitespace-nowrap shrink-0">{title}</h1>
+        {/* Tabs sit right after the title so they never move when the counts change. */}
         {children}
         {headerChildren}
+        {stats ? <HeaderStats stats={stats} />
+          : subtitle && <span className="hidden sm:inline text-[13px] text-slate-500 truncate">{subtitle}</span>}
       </div>
       <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
         {actions}
@@ -257,6 +256,19 @@ export function NewButton({ label, onClick }) {
       onClick={onClick || (() => window.dispatchEvent(new CustomEvent('anonvault:new')))}
       className="btn-primary h-8 px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5 shrink-0">
       <Plus size={14} /><span className="hidden sm:inline">New {label}</span><span className="sm:hidden">New</span>
+    </button>
+  );
+}
+
+/** The one archive switch: always in the header, just left of the New button. */
+export function ArchiveToggle({ on, onChange, count = 0 }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={() => onChange(!on)} title={on ? 'Back to active' : 'Show archive'}
+      className={`h-8 px-2.5 rounded-lg text-[13px] inline-flex items-center gap-1.5 border cursor-pointer shrink-0 transition-colors ${
+        on ? 'bg-white/[0.08] border-white/[0.16] text-slate-100' : 'border-white/[0.08] text-slate-400 hover:text-slate-200 hover:border-white/[0.14]'}`}>
+      <Archive size={13} />
+      <span className="hidden sm:inline">{on ? 'Back to active' : 'Archive'}</span>
+      {!on && count > 0 && <span className="text-slate-500 tabular-nums">{count}</span>}
     </button>
   );
 }

@@ -166,6 +166,9 @@ export function monthLabel(key, opts = { month: 'long', year: 'numeric' }) {
   const [y, m] = key.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString(undefined, opts);
 }
+/** 1 → '1st', 22 → '22nd', 13 → '13th'. */
+export const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+
 export function daysInMonth(key) {
   const [y, m] = key.split('-').map(Number);
   return new Date(y, m, 0).getDate();
@@ -430,7 +433,7 @@ export function moneyDueBetween(emiList, loanList, from, to, today = new Date(),
       if (date < from || date > to) continue;
       const got = receivedFrom(txList || [], src.id, src.frequency === 'yearly' ? date.slice(0, 4) : src.frequency === 'one-time' ? '' : date.slice(0, 7)).length > 0;
       out.push({
-        date, id: `inc-${src.id}-${date}`, title: `Income · ${src.name}`,
+        date, id: `inc-${src.id}-${date}`, title: `Income · ${src.name}`, sourceId: src.id, amount: lo,
         sub: lo === hi ? formatMoney(lo) : `${formatMoney(lo)}–${formatMoney(hi)}`,
         done: got, overdue: !got && date < todayKey, moneyTab: 'income',
       });
@@ -447,7 +450,8 @@ export function moneyDueBetween(emiList, loanList, from, to, today = new Date(),
       if (!paid && (st.done || m < st.nextMonth || (st.endMonth && m > st.endMonth))) continue;
       const date = `${m}-${String(Math.min(Number(e.due_day), daysInMonth(m))).padStart(2, '0')}`;
       if (date < from || date > to) continue;
-      out.push({ date, id: `emi-${e.id}-${m}`, title: `EMI · ${e.name}`, sub: formatMoney(st.amount), done: paid, overdue: !paid && date < todayKey, moneyTab: 'emi' });
+      // Only the next unpaid month can be paid from the Calendar (EMIs are paid in order).
+      out.push({ date, id: `emi-${e.id}-${m}`, title: `EMI · ${e.name}`, sub: formatMoney(st.amount), done: paid, overdue: !paid && date < todayKey, moneyTab: 'emi', emiId: e.id, payable: !paid && m === st.nextMonth });
     }
   }
   for (const l of loanList || []) {
@@ -461,4 +465,19 @@ export function moneyDueBetween(emiList, loanList, from, to, today = new Date(),
     });
   }
   return out;
+}
+
+/* "500 topmate", "₹2,000 trade nifty", "1500 colab" → { amount, note, category }
+   for extra income. The kind comes from the words in the note. */
+export function parseIncome(q) {
+  const m = q.trim().match(/^[₹$€£]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(.*)$/);
+  if (!m) return null;
+  const amount = parseFloat(m[1].replace(/,/g, ''));
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const note = m[2].trim();
+  const n = note.toLowerCase();
+  const category = /\btrad(e|ing)\b|quotex|nifty|options|stock|crypto/.test(n) ? 'trade'
+    : /topmate|mentor|session|call/.test(n) ? 'topmate'
+    : /colab|collab|brand|sponsor/.test(n) ? 'colab' : 'other-in';
+  return { amount, note, category };
 }

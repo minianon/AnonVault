@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   Search, Trash2, Pencil, X, AlertTriangle, Lightbulb, ExternalLink, Globe,
   ChevronLeft, ChevronRight, GripVertical, Maximize2, Star, Loader2, Tag, Clock,
-  Rocket, Archive, ArchiveRestore, CheckSquare, Square, Pin, PinOff, Link2, Images,
+  Rocket, Archive, ArchiveRestore, CheckSquare, Square, Pin, Link2, Images,
   ImagePlus, Hash, Image as ImageIcon, Sparkles,
 } from 'lucide-react';
 import { useShortcutHooks } from '../utils/useShortcutHooks';
@@ -11,7 +11,8 @@ import { useArchive } from '../utils/useArchive';
 import { IDEA_STAGES, stageOf, stepsIn } from '../services/ideas';
 import { useListNav } from '../utils/useListNav';
 import BulkBar from './BulkBar';
-import { PageHeader, Empty, Card, Modal, Select, NewButton } from './ui';
+import TimerButton from './TimerButton';
+import { PageHeader, Empty, Card, Modal, Select, NewButton, ArchiveToggle } from './ui';
 import { EditorLayout, PropRow, TitleInput, DescriptionInput, SectionTitle, LinksEditor, DueField } from './editor';
 import { uploadIdeaImage } from '../services/supabase';
 import { formatDate } from '../utils/helpers';
@@ -795,7 +796,8 @@ export default function IdeaVaultView({
         onLock={onLock}
         headerChildren={headerExtra}
         actions={
-          <NewButton label="idea" onClick={() => handleOpenAdd()} />
+          <><ArchiveToggle on={showArchived} onChange={setShowArchived} count={archivedIds.length} />
+          <NewButton label="idea" onClick={() => handleOpenAdd()} /></>
         }
       />
 
@@ -858,14 +860,6 @@ export default function IdeaVaultView({
             )}
 
             <div className="ml-auto flex items-center gap-2">
-              <button
-                onClick={() => setShowArchived(v => !v)}
-                title={showArchived ? 'Back to active' : 'Show archived'}
-                aria-pressed={showArchived}
-                className={`${chipCls(showArchived)} gap-1.5 !text-[13px]`}>
-                <Archive size={13} className={showArchived ? 'text-slate-300' : 'text-slate-500'} />
-                {showArchived ? 'Archived' : 'Archive'}
-              </button>
               <Select size="sm" value={sortBy} onChange={setSortBy} options={SORT_OPTIONS}
                 ariaLabel="Sort ideas" className="w-[140px]" />
             </div>
@@ -1119,6 +1113,7 @@ function IdeaDetailModal({
   return (
     <Modal open onClose={onClose} title="Idea" width={780}
       footer={<>
+        <button onClick={onDelete} className="btn-danger h-8 px-3 rounded-lg text-[13px] cursor-pointer mr-auto inline-flex items-center gap-1.5"><Trash2 size={13} /><span className="hidden sm:inline">Delete</span></button>
         <button onClick={onClose} className="btn-ghost h-8 px-3 text-[13px] rounded-lg cursor-pointer">Close</button>
         <button onClick={() => onEdit(idea)} className="btn-primary h-8 px-4 text-[13px] rounded-lg cursor-pointer inline-flex items-center gap-1.5">
           <Pencil size={13} /> Edit
@@ -1186,9 +1181,6 @@ function IdeaDetailModal({
             {archived
               ? <><ArchiveRestore size={13} className="text-slate-500" /> Restore from archive</>
               : <><Archive size={13} className="text-slate-500" /> Archive</>}
-          </button>
-          <button type="button" onClick={onDelete} className={`${sideBtn} hover:!text-rose-300 hover:!bg-rose-400/[0.06]`}>
-            <Trash2 size={13} className="text-slate-500" /> Delete
           </button>
           {idea.created_at && (
             <p className="text-[11.5px] text-slate-600 pt-2 px-0.5">
@@ -1277,7 +1269,7 @@ function IdeaDetailModal({
 }
 
 /* ─── Idea card ───────────────────────────────────────── */
-function IdeaCard({ idea, onEdit, onDelete, onSelectTag, onViewDetails, canDrag, setHoveredDragId, isPinned, onTogglePin, onPromote, promotedTo, onOpenConcept, onToggleArchive, archived, selected, onToggleSelect, focused }) {
+function IdeaCard({ idea, onSelectTag, onViewDetails, canDrag, setHoveredDragId, isPinned, onPromote, promotedTo, onOpenConcept, selected, onToggleSelect, focused }) {
   // Without this the funnel leaks: a promoted idea looked identical to an
   // unpromoted one, so the same idea would get promoted twice.
   const isPromoted = !!promotedTo;
@@ -1354,10 +1346,7 @@ function IdeaCard({ idea, onEdit, onDelete, onSelectTag, onViewDetails, canDrag,
               <GripVertical size={12} />
             </span>
           )}
-          <button onClick={() => onTogglePin(idea.id)} className={`${actionBtn} ${isPinned ? '!text-amber-400' : ''}`}
-            title={isPinned ? 'Unpin' : 'Pin to top'} aria-label={isPinned ? 'Unpin' : 'Pin to top'}>
-            {isPinned ? <PinOff size={12} /> : <Pin size={12} />}
-          </button>
+          <TimerButton label={idea.title} project={idea.title} />
           <button
             onClick={() => (isPromoted ? onOpenConcept?.(promotedTo) : onPromote?.(idea))}
             className={`${actionBtn} ${isPromoted ? '!text-accent-300' : ''}`}
@@ -1368,16 +1357,6 @@ function IdeaCard({ idea, onEdit, onDelete, onSelectTag, onViewDetails, canDrag,
           <button onClick={() => onToggleSelect?.(idea.id)} className={`${actionBtn} ${selected ? '!text-slate-100 bg-white/[0.09]' : ''}`}
             title={selected ? 'Deselect (x)' : 'Select for bulk actions (x)'} aria-pressed={!!selected}>
             {selected ? <CheckSquare size={12} /> : <Square size={12} />}
-          </button>
-          <button onClick={() => onToggleArchive?.(idea.id)} className={actionBtn}
-            title={archived ? 'Restore from archive' : 'Archive'} aria-label={archived ? 'Restore from archive' : 'Archive'}>
-            {archived ? <ArchiveRestore size={12} /> : <Archive size={12} />}
-          </button>
-          <button onClick={() => onEdit(idea)} className={actionBtn} title="Edit" aria-label="Edit">
-            <Pencil size={12} />
-          </button>
-          <button onClick={() => onDelete(idea.id)} className={`${actionBtn} hover:!text-rose-400`} title="Delete" aria-label="Delete">
-            <Trash2 size={12} />
           </button>
         </div>
       </div>

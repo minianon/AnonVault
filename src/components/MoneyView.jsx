@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Settings2, Download } from 'lucide-react';
 import {
-  transactions, emis, categoryMeta, isExtraIncome, emiStats,
+  transactions, categoryMeta,
   useMoneySettings, setMoneySettings, formatMoney, ymd, monthKey, shiftMonth, monthLabel,
 } from '../services/money';
 import { IncomeSourcesTab, InvestmentsTab, LendingTab, EmiTab } from './MoneyExtras';
 import MoneyOverview from './MoneyOverview';
-import { PageHeader, Modal, Field, Select, NewButton } from './ui';
+import { PageHeader, Modal, Field, Select, Segmented } from './ui';
 
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'JPY'];
 
 const MONEY_TABS = [
   { id: 'overview', label: 'Overview' },
-  { id: 'income',   label: 'Income sources' },
+  { id: 'income',   label: 'Income' },
   { id: 'emi',      label: 'EMIs' },
   { id: 'invest',   label: 'Investments' },
   { id: 'lending',  label: 'Lending' },
@@ -26,7 +26,6 @@ const MONEY_TABS = [
  */
 export default function MoneyView({ onLock, onMenuToggle, showToast }) {
   const all = transactions.useAll();
-  const emiList = emis.useAll();
   const settings = useMoneySettings();
   const [month, setMonth] = useState(monthKey());
   const [tab, setTab] = useState(() => {
@@ -56,10 +55,6 @@ export default function MoneyView({ onLock, onMenuToggle, showToast }) {
 
   const cur = settings.currency;
   const fmt = (n, o) => formatMoney(n, cur, o);
-  const monthIncome = all.filter(t => t.type === 'income' && (t.date || '').startsWith(month));
-  const incomeTotal = monthIncome.reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const extraTotal = monthIncome.filter(isExtraIncome).reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const emisDue = emiList.map(e => emiStats(e)).filter(st => !st.done && !st.paidThisMonth).length;
 
   const exportCsv = () => {
     const rows = [['date', 'type', 'amount', 'currency', 'category', 'method', 'note']];
@@ -72,14 +67,14 @@ export default function MoneyView({ onLock, onMenuToggle, showToast }) {
     URL.revokeObjectURL(a.href);
   };
 
+  const tabSwitch = (
+    <Segmented size="sm" value={tab} onChange={switchTab} options={MONEY_TABS.map(t => ({ value: t.id, label: t.label }))} />
+  );
+
   return (
     <div className="h-full flex flex-col">
       <PageHeader title="Money"
-        stats={[
-          { value: fmt(incomeTotal), label: `in · ${monthLabel(month, { month: 'short' })}`, tone: incomeTotal ? 'good' : undefined, always: true },
-          { value: extraTotal ? fmt(extraTotal) : null, label: 'extra' },
-          { value: emisDue, label: emisDue === 1 ? 'EMI due' : 'EMIs due', tone: 'warn' },
-        ]}
+        headerChildren={<div className="hidden md:block ml-1 sm:ml-2">{tabSwitch}</div>}
         onMenuToggle={onMenuToggle} onLock={onLock}
         actions={<>
           <div className="flex items-center rounded-lg border border-white/[0.08] h-8">
@@ -91,24 +86,12 @@ export default function MoneyView({ onLock, onMenuToggle, showToast }) {
             <button onClick={() => setMonth(m => shiftMonth(m, 1))} className="icon-btn !h-full !rounded-l-none" aria-label="Next month"><ChevronRight size={14} /></button>
           </div>
           <button onClick={exportCsv} className="icon-btn hidden sm:inline-flex" title="Export CSV"><Download size={14} /></button>
-          <button onClick={() => setSettingsOpen(true)} className="icon-btn" title="Currency"><Settings2 size={14} /></button>
-          <NewButton label="entry" />
         </>} />
 
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-[1100px] mx-auto px-4 lg:px-6 py-6 space-y-5 reveal-stagger">
-          <div className="overflow-x-auto -mx-4 px-4 lg:mx-0 lg:px-0">
-            <nav className="flex items-center gap-1 border-b border-white/[0.06] min-w-max" aria-label="Money sections">
-              {MONEY_TABS.map(t => (
-                <button key={t.id} onClick={() => switchTab(t.id)}
-                  className={`relative h-9 px-3 text-[13px] font-medium cursor-pointer transition-colors ${tab === t.id ? 'text-slate-100' : 'text-slate-500 hover:text-slate-300'}`}>
-                  {t.label}
-                  <span className="absolute left-2 right-2 -bottom-px h-[2px] rounded-full bg-slate-100 transition-opacity duration-200"
-                    style={{ opacity: tab === t.id ? 1 : 0 }} />
-                </button>
-              ))}
-            </nav>
-          </div>
+          {/* Phones: no room in the header, so the same tabs sit on top of the page. */}
+          <div className="md:hidden overflow-x-auto -mx-4 px-4">{tabSwitch}</div>
 
           {tab === 'overview' && (
             <MoneyOverview month={month} fmt={fmt} showToast={showToast} switchTab={switchTab} amountRef={amountRef} onMonthChange={setMonth} />
@@ -117,6 +100,14 @@ export default function MoneyView({ onLock, onMenuToggle, showToast }) {
           {tab === 'emi' && <EmiTab key="emi" fmt={fmt} showToast={showToast} />}
           {tab === 'invest' && <InvestmentsTab key="invest" fmt={fmt} showToast={showToast} />}
           {tab === 'lending' && <LendingTab key="lending" fmt={fmt} showToast={showToast} />}
+          {/* A once-only setting, so it lives here rather than in the header. */}
+          {tab === 'overview' && (
+            <p className="text-center">
+              <button onClick={() => setSettingsOpen(true)} className="inline-flex items-center gap-1.5 text-[12px] text-slate-500 hover:text-slate-300 cursor-pointer">
+                <Settings2 size={12} /> Currency: {settings.currency} · Change
+              </button>
+            </p>
+          )}
         </div>
       </div>
 

@@ -9,6 +9,7 @@ import {
   transactions, incomeSources, emis, investments, loans,
   EXTRA_INCOME_CATEGORIES, isExtraIncome, kindFromNote, categoryMeta, monthKey, shiftMonth, monthLabel, ymd,
   expectedPerMonth, receivedFrom, receiveIncome, emiStats, payEmi, currentValue, outstanding,
+  ordinal,
 } from '../services/money';
 
 const num = v => Number(v) || 0;
@@ -350,7 +351,7 @@ export default function MoneyOverview({ month, fmt, showToast, switchTab, amount
               <div className="space-y-0.5">
                 {emiDue.slice(0, 5).map(({ e, st }) => (
                   <Row key={e.id} label={e.name} value={fmt(st.amount)}
-                    sub={`Due on the ${Number(e.due_day) || 1}${st.remaining != null ? ` · ${st.remaining} left` : ''}`}
+                    sub={`Due on the ${ordinal(Number(e.due_day) || 1)}${st.remaining != null ? ` · ${st.remaining} left` : ''}`}
                     action={<button className={smallBtn} onClick={() => {
                       const r = payEmi(e);
                       showToast?.('success', `${monthLabel(r.month, { month: 'short' })} EMI paid`, `${fmt(r.amount)} · ${e.name}`, 6000, { label: 'Undo', onClick: r.undo });

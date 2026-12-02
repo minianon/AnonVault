@@ -13,8 +13,9 @@ import {
   incomeSources, investments, loans, transactions, incomeIdeas, IDEA_STATUSES, emis, emiStats,
   FREQUENCIES, INCOME_CATEGORIES, INVESTMENT_KINDS, investmentKind,
   expectedPerMonth, currentValue, outstanding, ymd, monthLabel, shiftMonth, receivedFrom,
+  ordinal,
 } from '../services/money';
-import { Card, CardHeader, Stat, Empty, Progress, Segmented, Modal, Field, Select, Combo, inputCls } from './ui';
+import { Card, CardHeader, Stat, Empty, Progress, Segmented, Modal, Field, Select, Combo, inputCls, ArchiveToggle } from './ui';
 import { topParts } from '../utils/chart';
 import { DateInput } from './DatePicker';
 
@@ -89,8 +90,6 @@ export function Breakdown({ title, note, items, fmt }) {
     </Card>
   );
 }
-
-const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
 function RowActions({ children }) {
   return (
@@ -1143,8 +1142,7 @@ export function EmiTab({ fmt, showToast }) {
             <h3 className="text-[13px] font-medium text-slate-200">EMIs</h3>
           </div>
           <div className="flex items-center gap-2">
-            <Segmented size="sm" value={view} onChange={setView}
-              options={[{ value: 'active', label: 'Active' }, { value: 'closed', label: 'Closed' }]} />
+            <ArchiveToggle on={view === 'closed'} onChange={on => setView(on ? 'closed' : 'active')} count={rows.filter(r => r.st.done).length} />
             <button onClick={() => setEditing('new')} className={btnPrimary}><Plus size={13} /> Add EMI</button>
           </div>
         </div>

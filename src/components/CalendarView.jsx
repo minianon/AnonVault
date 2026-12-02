@@ -4,7 +4,7 @@ import {
   Plus, Check, Timer, Video, ExternalLink, Repeat2, ChevronDown, Wallet,
 } from 'lucide-react';
 import { board, addItem, moveItem, dueInfo } from '../services/board';
-import { monthLabel, shiftMonth, emis as emiStore, loans as loanStore, incomeSources as sourceStore, transactions as txStore, moneyDueBetween } from '../services/money';
+import { monthLabel, shiftMonth, emis as emiStore, loans as loanStore, incomeSources as sourceStore, transactions as txStore, moneyDueBetween, payEmi, receiveIncome } from '../services/money';
 import { ideas as ideaStore } from '../services/ideas';
 import { usePref } from '../services/prefs';
 import { sessions, totalForDay, formatDuration, useFocusGoal } from '../services/focus';
@@ -15,6 +15,7 @@ import { PageHeader, Card, Empty, Segmented } from './ui';
 import { meetings as meetingStore, occurrencesBetween, timeRange, repeatLabel, linkHref, skipOccurrence, saveMeeting, formatTime } from '../services/meetings';
 import MeetingModal from './MeetingModal';
 import TimeGrid from './TimeGrid';
+import TimerButton from './TimerButton';
 
 const VIEW_OPTIONS = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }];
 
@@ -348,6 +349,21 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
   };
   const selectedLabel = selected === today ? 'today' : new Date(selected + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 
+  // Money from the day panel: pay the EMI / log the income, with Undo.
+  const moneyAction = ev => {
+    if (ev.emiId) {
+      const e = emiList.find(x => x.id === ev.emiId);
+      if (!e) return;
+      const { undo } = payEmi(e);
+      showToast?.('success', 'EMI paid', ev.title.replace('EMI · ', ''), 6000, { label: 'Undo', onClick: undo });
+    } else if (ev.sourceId) {
+      const src = sourceList.find(x => x.id === ev.sourceId);
+      if (!src) return;
+      const { undo } = receiveIncome(src, ev.date.slice(0, 7), ev.amount);
+      showToast?.('success', 'Income logged', src.name, 6000, { label: 'Undo', onClick: undo });
+    }
+  };
+
   const quickDone = ev => {
     if (ev.kind === 'card') {
       const prev = ev.item.status;
@@ -626,6 +642,18 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
                             Join <ExternalLink size={11} />
                           </a>
                         )}
+                        {ev.kind === 'card' && !ev.done && (
+                          <TimerButton label={ev.title} project={ev.sub || null} board_id={ev.id} onStarted={() => showToast?.('success', 'Timer started', ev.title)} />
+                        )}
+                        {(ev.kind === 'idea' || ev.kind === 'hackathon') && (
+                          <TimerButton label={ev.title} project={ev.title} onStarted={() => showToast?.('success', 'Timer started', ev.title)} />
+                        )}
+                        {ev.kind === 'money' && !ev.done && (ev.payable || ev.sourceId) && (
+                          <button onClick={() => moneyAction(ev)}
+                            className="h-7 px-2 rounded-md border border-white/[0.1] text-[12px] text-slate-300 hover:text-emerald-300 hover:border-emerald-400/40 inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors">
+                            <Check size={12} /> {ev.emiId ? 'Paid' : 'Received'}
+                          </button>
+                        )}
                         {canTick && (
                           <button onClick={() => quickDone(ev)} title="Mark done"
                             className="w-7 h-7 rounded-md border border-white/[0.1] text-slate-400 hover:text-emerald-300 hover:border-emerald-400/40 flex items-center justify-center cursor-pointer shrink-0 transition-colors">
@@ -674,6 +702,7 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
                             {ev.repeats && <Repeat2 size={11} className="text-slate-600 shrink-0" />}
                           </button>
                           {ev.priority === 'high' && !ev.done && <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" title="High priority" />}
+                          {!ev.done && <TimerButton label={ev.title} task_id={ev.task.id} onStarted={() => showToast?.('success', 'Timer started', ev.title)} />}
                         </li>
                       );
                     })}

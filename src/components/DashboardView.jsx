@@ -13,29 +13,36 @@ import {
 import {
   transactions, useMoneySettings, formatMoney, monthKey, ymd,
   emis, emiStats, incomeSources, receivedFrom, payEmi, receiveIncome, monthLabel,
-  isExtraIncome, categoryMeta,
+  isExtraIncome, categoryMeta, parseIncome, EXTRA_INCOME_CATEGORIES,
 } from '../services/money';
 import { board, dueInfo, moveItem, addItem } from '../services/board';
 import { addIdea } from '../services/ideas';
 import { addSnippet, fromShare } from '../services/snippets';
 import { parseCapture } from '../services/nlp';
-import { quotes, dayOffset } from '../services/quotes';
+import { quotes, dayOffset, addQuote } from '../services/quotes';
+import { addPostNote } from '../services/postNotes';
 import { PageHeader, Card, CardHeader, LinkButton, Empty, StreakIcon } from './ui';
 import MeetingsToday from './MeetingsToday';
-import PostNotesToday from './PostNotesToday';
 import { openNotes } from '../nav';
 import { ExtraIncomeForm } from './MoneyOverview';
 
 /* Add to any section without leaving Today. `inline` ones open the one-line
    box below; the rest need a full form, so they open their section's. */
+/* Where a Snippet-box entry goes (Notes tab). */
+const NOTE_KINDS = [
+  { id: 'snippets', label: 'Snippet' },
+  { id: 'quotes', label: 'Quote' },
+  { id: 'posts', label: 'Post' },
+];
+
 const QUICK_ACTIONS = [
   { id: 'task', label: 'Task', icon: Plus, inline: true, placeholder: 'Add a task for today…' },
   { id: 'timer', label: 'Timer', icon: Play, inline: true, placeholder: 'What are you working on?' },
   { id: 'card', label: 'Card', icon: KanbanSquare, inline: true, placeholder: 'New card, e.g. call bank tomorrow 5pm #personal !high' },
   { id: 'idea', label: 'Idea', icon: Lightbulb, inline: true, placeholder: 'An idea, in a few words…' },
-  { id: 'snippet', label: 'Snippet', icon: Bookmark, inline: true, placeholder: 'Paste text or a link to keep…' },
+  { id: 'snippet', label: 'Note', icon: Bookmark, inline: true, placeholder: 'A snippet, quote or post idea…' },
   { id: 'meetings', label: 'Meeting', icon: Video, section: 'Meetings' },
-  { id: 'income', label: 'Income', icon: TrendingUp, section: 'Money' },
+  { id: 'income', label: 'Income', icon: TrendingUp, inline: true, placeholder: 'Extra income, e.g. 500 topmate' },
 ];
 
 /* Tasks done today as a ring. Fills smoothly when you tick things off. */
@@ -342,6 +349,8 @@ export default function DashboardView({
   /* ── hero ── */
   const [quickMode, setQuickMode] = useState(null); // null | an inline QUICK_ACTIONS id
   const [quickText, setQuickText] = useState('');
+  // The chip picked under the Snippet / Income box; null = default (income: guessed from the words).
+  const [quickPick, setQuickPick] = useState(null);
   const quickRef = useRef(null);
   const go = (tab, moneyTab) => {
     setActiveTab(tab);
@@ -352,6 +361,7 @@ export default function DashboardView({
     if (QUICK_ACTIONS.find(a => a.id === id)?.inline) {
       setQuickMode(m => (m === id ? null : id));
       setQuickText('');
+      setQuickPick(null);
       setTimeout(() => quickRef.current?.focus(), 30);
     } else if (id === 'income') go('money', 'overview');
     else go(id);
@@ -378,7 +388,28 @@ export default function DashboardView({
         const p = parseCapture(text);
         saved = addItem({ title: p.title, label: p.label || '', priority: p.priority || 'medium', due_date: p.date, due_time: p.time });
       } else if (quickMode === 'idea') saved = addIdea({ title: text });
-      else if (quickMode === 'snippet') saved = addSnippet(fromShare({ text }));
+      else if (quickMode === 'snippet') {
+        const kind = quickPick || 'snippets';
+        saved = kind === 'quotes' ? addQuote({ text }) : kind === 'posts' ? addPostNote(text) : addSnippet(fromShare({ text }));
+        if (saved) {
+          const label = NOTE_KINDS.find(k => k.id === kind).label;
+          showToast?.('success', `Saved as a ${label.toLowerCase()}`, saved.text, 4000, { label: 'Open', onClick: () => openNotes(setActiveTab, kind) });
+          setQuickText('');
+          quickRef.current?.focus();
+        }
+        return;
+      }
+      else if (quickMode === 'income') {
+        const inc = parseIncome(text);
+        if (!inc) { showToast?.('error', 'Start with the amount', 'e.g. 500 topmate'); return; }
+        inc.category = quickPick || inc.category;
+        saved = transactions.add({ type: 'income', amount: inc.amount, category: inc.category, note: inc.note, method: 'bank', date: ymd(), source_id: null });
+        const tx = saved;
+        showToast?.('success', `${formatMoney(inc.amount, settings.currency)} logged`, inc.note || categoryMeta(inc.category).label, 5000, { label: 'Undo', onClick: () => transactions.remove(tx.id) });
+        setQuickText('');
+        quickRef.current?.focus();
+        return;
+      }
       if (saved) {
         const where = { card: ['Card added to Board', 'board'], idea: ['Idea saved', 'ideas'], snippet: ['Saved to Snippets', null] }[quickMode];
         showToast?.('success', where[0], saved.title || saved.text, 4000, {
@@ -458,6 +489,24 @@ export default function DashboardView({
                       </button>
                       <button type="button" onClick={() => setQuickMode(null)} tabIndex={quickMode ? 0 : -1} className="icon-btn shrink-0" aria-label="Close"><X size={14} /></button>
                     </form>
+                    {(quickMode === 'snippet' || quickMode === 'income') && (() => {
+                      // Snippet: which Notes tab. Income: which kind, pre-picked from the words.
+                      const opts = quickMode === 'snippet' ? NOTE_KINDS : EXTRA_INCOME_CATEGORIES;
+                      const current = quickPick || (quickMode === 'snippet' ? 'snippets' : parseIncome(quickText)?.category || 'other-in');
+                      return (
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={quickMode === 'snippet' ? 'Save as' : 'Kind of income'}>
+                          <span className="text-[12px] text-slate-500 mr-0.5">{quickMode === 'snippet' ? 'Save as' : 'Kind'}</span>
+                          {opts.map(o => (
+                            <button key={o.id} type="button" role="radio" aria-checked={current === o.id} tabIndex={quickMode ? 0 : -1}
+                              onClick={() => { setQuickPick(o.id); quickRef.current?.focus(); }}
+                              className={`h-7 px-2.5 rounded-md text-[12px] border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                current === o.id ? 'bg-white/[0.08] border-white/[0.16] text-slate-100' : 'border-white/[0.06] text-slate-400 hover:text-slate-200'}`}>
+                              {o.color && <span className="w-1.5 h-1.5 rounded-full" style={{ background: o.color }} />}{o.label}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -609,8 +658,6 @@ export default function DashboardView({
                   )}
                 </div>
               </Card>
-
-              <PostNotesToday setActiveTab={setActiveTab} />
 
               <StreakCard version={tasksVersion} onOpen={() => setActiveTab('tasks')} />
             </div>
