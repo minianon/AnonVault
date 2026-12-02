@@ -1101,7 +1101,6 @@ function AppInner() {
           mobileOpen={mobileMenuOpen}
           setMobileOpen={setMobileMenuOpen}
           onOpenPalette={() => setPaletteOpen(true)}
-          onLock={handleLock}
           onBackup={() => downloadBackup({ applications, project_ideas: projectIdeas })}
         />
 

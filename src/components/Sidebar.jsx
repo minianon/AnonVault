@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NAV } from '../nav';
-import { Search, PanelLeftClose, PanelLeftOpen, Square, X, Lock, Download } from 'lucide-react';
+import { Search, PanelLeftClose, PanelLeftOpen, Square, X, Download } from 'lucide-react';
 import Logo from './Logo';
 import { sessions, isRunning, durationMs, formatDuration, useNow, stopSession } from '../services/focus';
 import { board, dueInfo } from '../services/board';
@@ -32,7 +32,7 @@ function Collapse({ open, children }) {
   );
 }
 
-export default function Sidebar({ activeTab, setActiveTab, stats, mobileOpen, setMobileOpen, onOpenPalette, onLock, onBackup }) {
+export default function Sidebar({ activeTab, setActiveTab, stats, mobileOpen, setMobileOpen, onOpenPalette, onBackup }) {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('anonvault_sidebar_collapsed') === 'true');
   const toggle = () => {
     setCollapsed(c => {
@@ -82,6 +82,8 @@ export default function Sidebar({ activeTab, setActiveTab, stats, mobileOpen, se
   }, [activeTab]);
   // The phone drawer is always full width; collapse applies to the rail and desktop.
   const open = mobileOpen || (!collapsed && !rail);
+  // Only the desktop sidebar can be expanded; the tablet rail and phone drawer can't.
+  const canExpand = collapsed && !rail && !mobileOpen;
 
   return (
     <>
@@ -96,12 +98,23 @@ export default function Sidebar({ activeTab, setActiveTab, stats, mobileOpen, se
           ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
         style={{ transition: `width 300ms ${EASE}, transform 300ms ${EASE}` }}>
 
-        {/* Brand */}
-        <div className="h-14 flex items-center shrink-0 pl-[19px] pr-2">
-          <button onClick={() => go('dashboard')} className="flex items-center gap-2.5 min-w-0 cursor-pointer" title="AnonVault">
-            <Logo size={22} className="shrink-0" />
+        {/* Brand: collapse sits here; when collapsed, hovering the logo turns it into "expand". */}
+        <div className="h-14 flex items-center shrink-0 pl-[19px] pr-2.5">
+          <button onClick={() => (canExpand ? toggle() : go('dashboard'))}
+            className="group/brand flex items-center gap-2.5 min-w-0 cursor-pointer"
+            title={canExpand ? 'Expand sidebar  [' : 'AnonVault'} aria-label={canExpand ? 'Expand sidebar' : 'AnonVault'}>
+            <span className="relative w-[22px] h-[22px] shrink-0 grid place-items-center">
+              <Logo size={22} className={`transition-opacity duration-150 ${canExpand ? 'group-hover/brand:opacity-0' : ''}`} />
+              {canExpand && <PanelLeftOpen size={16} className="absolute text-slate-300 opacity-0 group-hover/brand:opacity-100 transition-opacity duration-150" />}
+            </span>
             <Fade show={open} className="text-[14px] font-semibold tracking-[-0.01em] text-slate-100">AnonVault</Fade>
           </button>
+          {open && !mobileOpen && (
+            <button onClick={toggle} className="icon-btn !w-7 !h-7 hidden lg:inline-flex ml-auto text-slate-500"
+              title="Collapse sidebar  [" aria-label="Collapse sidebar">
+              <PanelLeftClose size={15} />
+            </button>
+          )}
           <button onClick={() => setMobileOpen(false)} className="icon-btn md:hidden ml-auto" aria-label="Close navigation">
             <X size={15} />
           </button>
@@ -199,36 +212,25 @@ export default function Sidebar({ activeTab, setActiveTab, stats, mobileOpen, se
           </div>
         </Collapse>
 
-        {/* Footer */}
-        <div className="border-t border-white/[0.06] shrink-0">
-          <Collapse open={open}>
-            <div className="w-[232px] px-3 pt-3">
-              <button onClick={() => go('tasks')}
-                className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-white/[0.04] transition-colors cursor-pointer text-left">
-                <svg width="30" height="30" viewBox="0 0 30 30" className="-rotate-90 shrink-0" aria-hidden="true">
-                  <circle cx="15" cy="15" r="12" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3" />
-                  <circle cx="15" cy="15" r="12" fill="none" stroke={total && done === total ? 'var(--ok)' : 'var(--text-1)'} strokeWidth="3" strokeLinecap="round"
-                    strokeDasharray={2 * Math.PI * 12} strokeDashoffset={2 * Math.PI * 12 * (1 - (total ? done / total : 0))}
-                    style={{ transition: 'stroke-dashoffset .7s var(--ease)' }} />
-                </svg>
-                <span className="min-w-0">
-                  <span className="block text-[12.5px] text-slate-200 leading-tight">{total ? `${done} of ${total} done` : 'No tasks today'}</span>
-                  <span className="block text-[11.5px] text-slate-500 leading-tight mt-0.5">Today’s checklist</span>
-                </span>
-              </button>
-            </div>
-          </Collapse>
-          <div className={`flex items-center gap-0.5 px-2.5 py-2 ${open ? '' : 'flex-col'}`}>
-            {onLock && (
-              <button onClick={onLock} className="icon-btn !w-8 !h-8" title="Lock workspace" aria-label="Lock workspace"><Lock size={14} /></button>
-            )}
-            {onBackup && (
-              <button onClick={onBackup} className="icon-btn !w-8 !h-8" title="Download a backup" aria-label="Download a backup"><Download size={14} /></button>
-            )}
-            <button onClick={toggle} className={`icon-btn !w-8 !h-8 hidden lg:inline-flex ${open ? 'ml-auto' : ''}`}
-              title={open ? 'Collapse sidebar  [' : 'Expand sidebar  ['} aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'}>
-              {open ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+        {/* Footer: today's progress (the ring stays as an icon when collapsed) and backup */}
+        <div className="border-t border-white/[0.06] shrink-0 px-2.5 py-2.5">
+          <div className={`flex items-center gap-1 ${open ? '' : 'flex-col'}`}>
+            <button onClick={() => go('tasks')} title={total ? `Today's checklist: ${done} of ${total} done` : "Today's checklist"}
+              className={`min-w-0 flex items-center gap-3 rounded-lg hover:bg-white/[0.04] transition-colors cursor-pointer text-left overflow-hidden ${open ? 'flex-1 p-1.5' : 'p-[7px]'}`}>
+              <svg width="26" height="26" viewBox="0 0 30 30" className="-rotate-90 shrink-0" aria-hidden="true">
+                <circle cx="15" cy="15" r="12" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3.5" />
+                <circle cx="15" cy="15" r="12" fill="none" stroke={total && done === total ? 'var(--ok)' : 'var(--accent)'} strokeWidth="3.5" strokeLinecap="round"
+                  strokeDasharray={2 * Math.PI * 12} strokeDashoffset={2 * Math.PI * 12 * (1 - (total ? done / total : 0))}
+                  style={{ transition: 'stroke-dashoffset .7s var(--ease)' }} />
+              </svg>
+              <Fade show={open} className="min-w-0">
+                <span className="block text-[12.5px] text-slate-200 leading-tight">{total ? `${done} of ${total} done` : 'No tasks today'}</span>
+                <span className="block text-[11.5px] text-slate-500 leading-tight mt-0.5">Today’s checklist</span>
+              </Fade>
             </button>
+            {onBackup && (
+              <button onClick={onBackup} className="icon-btn !w-8 !h-8 shrink-0 text-slate-500" title="Download a backup" aria-label="Download a backup"><Download size={14} /></button>
+            )}
           </div>
         </div>
       </aside>
