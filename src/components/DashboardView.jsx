@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Check, ChevronRight, Plus, Repeat2, Play, Square, CalendarClock, CalendarRange, KanbanSquare, TrendingUp, CircleDollarSign,
-  CheckSquare, Timer, X, CornerDownLeft, AlertCircle, Zap, Lightbulb, Bookmark, Video,
+  CheckSquare, Timer, X, AlertCircle, Zap, Lightbulb, Bookmark, Video,
 } from 'lucide-react';
 import {
   getTasksForDate, getTasksForDateSync, toggleTaskCompletion, toggleSubtaskCompletion,
@@ -474,37 +474,57 @@ export default function DashboardView({
                 <div className="grid transition-[grid-template-rows,opacity] duration-300"
                   style={{ gridTemplateRows: quickMode ? '1fr' : '0fr', opacity: quickMode ? 1 : 0, transitionTimingFunction: 'var(--ease)' }}>
                   <div className="overflow-hidden">
-                    <form onSubmit={submitQuick} className="mt-3 flex items-center gap-2 max-w-[560px]">
-                      <div className="relative flex-1">
-                        {(() => { const Icon = quickMode === 'timer' ? Timer : QUICK_ACTIONS.find(a => a.id === quickMode)?.icon || Plus;
-                          return <Icon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />; })()}
-                        <input ref={quickRef} value={quickText} onChange={e => setQuickText(e.target.value)} tabIndex={quickMode ? 0 : -1}
-                          onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setQuickMode(null); } }}
-                          placeholder={QUICK_ACTIONS.find(a => a.id === quickMode)?.placeholder || ''}
-                          className="input-premium w-full h-9 pl-9 pr-3 rounded-lg text-[13px]" />
-                      </div>
-                      <button type="submit" tabIndex={quickMode ? 0 : -1} disabled={!quickText.trim()}
-                        className="btn-primary h-9 px-3.5 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5 shrink-0 disabled:opacity-40 disabled:cursor-default">
-                        {quickMode === 'timer' ? <><Play size={12} fill="currentColor" /> Start</> : <><CornerDownLeft size={13} /> Add</>}
-                      </button>
-                      <button type="button" onClick={() => setQuickMode(null)} tabIndex={quickMode ? 0 : -1} className="icon-btn shrink-0" aria-label="Close"><X size={14} /></button>
-                    </form>
-                    {(quickMode === 'snippet' || quickMode === 'income') && (() => {
-                      // Snippet: which Notes tab. Income: which kind, pre-picked from the words.
-                      const opts = quickMode === 'snippet' ? NOTE_KINDS : EXTRA_INCOME_CATEGORIES;
-                      const current = quickPick || (quickMode === 'snippet' ? 'snippets' : parseIncome(quickText)?.category || 'other-in');
+                    {(() => {
+                      const action = QUICK_ACTIONS.find(a => a.id === quickMode);
+                      const Icon = action?.icon || Plus;
+                      const picker = quickMode === 'snippet' ? NOTE_KINDS : quickMode === 'income' ? EXTRA_INCOME_CATEGORIES : null;
+                      const guessed = quickMode === 'income' ? parseIncome(quickText) : null;
+                      const current = quickPick || (quickMode === 'snippet' ? 'snippets' : guessed?.category || 'other-in');
+                      const where = {
+                        task: "Adds to today's checklist",
+                        timer: 'Starts a focus timer',
+                        card: 'Goes to Board · To do. Dates, #label and !high work too',
+                        idea: 'Saved to Ideas as New',
+                      }[quickMode];
                       return (
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={quickMode === 'snippet' ? 'Save as' : 'Kind of income'}>
-                          <span className="text-[12px] text-slate-500 mr-0.5">{quickMode === 'snippet' ? 'Save as' : 'Kind'}</span>
-                          {opts.map(o => (
-                            <button key={o.id} type="button" role="radio" aria-checked={current === o.id} tabIndex={quickMode ? 0 : -1}
-                              onClick={() => { setQuickPick(o.id); quickRef.current?.focus(); }}
-                              className={`h-7 px-2.5 rounded-md text-[12px] border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                                current === o.id ? 'bg-white/[0.08] border-white/[0.16] text-slate-100' : 'border-white/[0.06] text-slate-400 hover:text-slate-200'}`}>
-                              {o.color && <span className="w-1.5 h-1.5 rounded-full" style={{ background: o.color }} />}{o.label}
-                            </button>
-                          ))}
-                        </div>
+                        <form onSubmit={submitQuick}
+                          className="mt-4 max-w-[600px] rounded-xl border border-white/[0.09] bg-black/25 focus-within:border-white/[0.2] focus-within:bg-black/30 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)] transition-colors">
+                          <div className="flex items-center gap-2.5 pl-2.5 pr-1.5 pt-2.5 pb-1">
+                            <span className="w-7 h-7 rounded-lg bg-white/[0.06] border border-white/[0.06] flex items-center justify-center shrink-0">
+                              <Icon size={13} className="text-slate-300" />
+                            </span>
+                            <input ref={quickRef} value={quickText} onChange={e => setQuickText(e.target.value)} tabIndex={quickMode ? 0 : -1}
+                              onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setQuickMode(null); } }}
+                              placeholder={action?.placeholder || ''} aria-label={action ? `New ${action.label.toLowerCase()}` : undefined}
+                              className="flex-1 min-w-0 h-9 bg-transparent text-[14px] text-slate-100 placeholder:text-slate-500 outline-none" />
+                            <button type="button" onClick={() => setQuickMode(null)} tabIndex={quickMode ? 0 : -1} className="icon-btn !w-7 !h-7 shrink-0" aria-label="Close"><X size={13} /></button>
+                          </div>
+                          <div className="flex items-center gap-2 px-2.5 py-2 border-t border-white/[0.05]">
+                            {picker ? (
+                              <div className="flex flex-wrap items-center gap-1 min-w-0" role="radiogroup" aria-label={quickMode === 'snippet' ? 'Save as' : 'Kind of income'}>
+                                <span className="text-[11.5px] text-slate-500 mr-1">{quickMode === 'snippet' ? 'Save as' : 'Kind'}</span>
+                                {picker.map(o => (
+                                  <button key={o.id} type="button" role="radio" aria-checked={current === o.id} tabIndex={quickMode ? 0 : -1}
+                                    onClick={() => { setQuickPick(o.id); quickRef.current?.focus(); }}
+                                    className={`h-6 px-2 rounded-md text-[11.5px] inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                      current === o.id ? 'bg-white/[0.1] text-slate-100' : 'text-slate-500 hover:text-slate-200 hover:bg-white/[0.04]'}`}>
+                                    {o.color && <span className="w-1.5 h-1.5 rounded-full" style={{ background: o.color }} />}{o.label}
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-[11.5px] text-slate-500 truncate min-w-0">{where}</span>
+                            )}
+                            <div className="ml-auto flex items-center gap-2 shrink-0">
+                              {guessed && <span className="text-[12.5px] font-medium text-emerald-300 tabular-nums">+{formatMoney(guessed.amount, settings.currency)}</span>}
+                              <span className="hidden sm:flex items-center text-[11px] text-slate-600"><span className="kbd">↵</span></span>
+                              <button type="submit" tabIndex={quickMode ? 0 : -1} disabled={!quickText.trim()}
+                                className="btn-primary h-7 px-3 rounded-md text-[12.5px] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-default">
+                                {quickMode === 'timer' ? <><Play size={11} fill="currentColor" /> Start</> : 'Add'}
+                              </button>
+                            </div>
+                          </div>
+                        </form>
                       );
                     })()}
                   </div>
