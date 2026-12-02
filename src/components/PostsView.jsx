@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Megaphone, Pencil, Trash2, Archive, RotateCcw, CheckCheck } from 'lucide-react';
 import { postNotes, addPostNote, isUsed, NOTE_MAX } from '../services/postNotes';
-import { PageHeader, Card, Empty, Modal, Field } from './ui';
+import { PageHeader, Card, Empty, Modal, Field, ArchiveToggle } from './ui';
 
 function when(iso) {
   if (!iso) return '';
@@ -35,7 +35,7 @@ function EditModal({ item, onClose }) {
   );
 }
 
-export default function PostsView({ onLock, onMenuToggle, showToast }) {
+export default function PostsView({ onLock, onMenuToggle, showToast, headerExtra, headerAction }) {
   const all = postNotes.useAll();
   const [text, setText] = useState('');
   const [tab, setTab] = useState('waiting');
@@ -43,7 +43,7 @@ export default function PostsView({ onLock, onMenuToggle, showToast }) {
   const textRef = useRef(null);
 
   useEffect(() => {
-    const onNew = () => { if (textRef.current?.closest('[aria-hidden="false"]')) textRef.current.focus(); };
+    const onNew = () => { if (textRef.current?.closest('[aria-hidden="false"]') && textRef.current.offsetParent) textRef.current.focus(); };
     window.addEventListener('anonvault:new', onNew);
     return () => window.removeEventListener('anonvault:new', onNew);
   }, []);
@@ -66,11 +66,12 @@ export default function PostsView({ onLock, onMenuToggle, showToast }) {
 
   return (
     <div className="h-full flex flex-col">
-      <PageHeader title="Posts"
+      <PageHeader title="Notes" headerChildren={headerExtra}
+        actions={<><ArchiveToggle on={tab === 'archive'} onChange={on => setTab(on ? 'archive' : 'waiting')} count={archive.length} />{headerAction}</>}
         stats={[{ value: waiting.length, label: 'waiting', always: true }, { value: archive.length, label: 'posted' }]}
         onMenuToggle={onMenuToggle} onLock={onLock} />
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-[860px] mx-auto px-4 lg:px-6 py-6 space-y-5">
+        <div className="max-w-[1100px] mx-auto px-4 lg:px-6 py-6 space-y-5">
           <Card className="p-3">
             <form onSubmit={add} className="space-y-2">
               <textarea ref={textRef} value={text} onChange={e => setText(e.target.value)} rows={2} maxLength={NOTE_MAX}
@@ -86,15 +87,6 @@ export default function PostsView({ onLock, onMenuToggle, showToast }) {
               </div>
             </form>
           </Card>
-
-          <div className="flex items-center gap-1 text-[13px]" role="tablist">
-            {[['waiting', `Waiting (${waiting.length})`], ['archive', `Archive (${archive.length})`]].map(([id, label]) => (
-              <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-                className={`h-8 px-3 rounded-lg cursor-pointer ${tab === id ? 'bg-white/[0.08] text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>
-                {label}
-              </button>
-            ))}
-          </div>
 
           {list.length === 0 ? (
             tab === 'waiting'

@@ -11,10 +11,9 @@
 -- After running it, also make sure Storage has a public bucket named
 -- `idea-images` (this script creates it if your role is allowed to).
 --
--- SECURITY: like the rest of the app, Row Level Security is disabled so
--- the browser can read and write with the anon key. Anyone with your
--- project URL + anon key can read this data. See "Security posture" in
--- the README before deploying publicly.
+-- SECURITY: section 6 at the end turns Row Level Security on and limits
+-- every table to the owner's signed-in account. Create your account first
+-- (steps at the top of migrations/010_owner_only.sql), or that section stops.
 -- ====================================================================
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -419,3 +418,64 @@ NOTIFY pgrst, 'reload schema';
 
 -- Done. Unlock the app and your local Money / Focus / Board / Quotes data
 -- will sync up on the next unlock.
+
+-- Income: when it arrives (see migrations/011_money_dates.sql)
+ALTER TABLE public.income_sources ADD COLUMN IF NOT EXISTS pay_day INTEGER;
+ALTER TABLE public.income_sources ADD COLUMN IF NOT EXISTS pay_date TEXT;
+
+-- ════════════════════════════════════════════════════════════════════
+-- 6. OWNER ONLY — must stay last: it re-locks what the sections above open.
+--    Read the steps at the top of migrations/010_owner_only.sql first.
+CREATE TABLE IF NOT EXISTS public.app_owner (user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE);
+ALTER TABLE public.app_owner ENABLE ROW LEVEL SECURITY;  -- no policies: not readable through the API
+REVOKE ALL ON public.app_owner FROM anon, authenticated;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.app_owner) THEN
+    IF (SELECT count(*) FROM auth.users) <> 1 THEN
+      RAISE EXCEPTION 'Expected exactly one user in auth.users (found %). Create your account first, or insert your id into public.app_owner yourself.',
+        (SELECT count(*) FROM auth.users);
+    END IF;
+    INSERT INTO public.app_owner SELECT id FROM auth.users;
+  END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.is_owner() RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (SELECT 1 FROM public.app_owner WHERE user_id = auth.uid());
+$$;
+REVOKE ALL ON FUNCTION public.is_owner() FROM public;
+GRANT EXECUTE ON FUNCTION public.is_owner() TO anon, authenticated;
+
+DO $$
+DECLARE
+  t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'applications', 'ideas', 'tasks', 'task_completions', 'subtask_completions',
+    'project_ideas', 'quotes', 'daily_notes', 'board_items', 'companies',
+    'focus_sessions', 'transactions', 'income_sources', 'emis', 'investments',
+    'loans', 'income_ideas', 'app_settings', 'meetings', 'post_notes', 'snippets'
+  ] LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+      EXECUTE format('DROP POLICY IF EXISTS owner_all ON public.%I', t);
+      EXECUTE format('CREATE POLICY owner_all ON public.%I FOR ALL TO authenticated USING (public.is_owner()) WITH CHECK (public.is_owner())', t);
+    END IF;
+  END LOOP;
+END $$;
+
+-- Images: still readable by URL (they are shown in <img> tags), but only the
+-- owner can upload, replace or delete.
+DROP POLICY IF EXISTS "Public Write Access"  ON storage.objects;
+DROP POLICY IF EXISTS "Public Update Access" ON storage.objects;
+DROP POLICY IF EXISTS "Public Delete Access" ON storage.objects;
+DROP POLICY IF EXISTS "Owner Write Access"   ON storage.objects;
+DROP POLICY IF EXISTS "Owner Update Access"  ON storage.objects;
+DROP POLICY IF EXISTS "Owner Delete Access"  ON storage.objects;
+CREATE POLICY "Owner Write Access"  ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'idea-images' AND public.is_owner());
+CREATE POLICY "Owner Update Access" ON storage.objects FOR UPDATE TO authenticated USING (bucket_id = 'idea-images' AND public.is_owner());
+CREATE POLICY "Owner Delete Access" ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'idea-images' AND public.is_owner());
+
+NOTIFY pgrst, 'reload schema';

@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bookmark, Pencil, Trash2, Search, Copy, ExternalLink } from 'lucide-react';
-import { snippets, addSnippet } from '../services/snippets';
+import { Bookmark, Pencil, Trash2, Search, Copy, ExternalLink, Lightbulb, KanbanSquare } from 'lucide-react';
+import { snippets, addSnippet, sharedOnLoad } from '../services/snippets';
 import { withProtocol, hostOf } from '../utils/links';
+import { addIdea } from '../services/ideas';
+import { addItem } from '../services/board';
+import { goTo } from '../utils/jump';
 import { PageHeader, Card, Empty, Modal, Field, inputCls } from './ui';
+
+let toldShared = false; // once per page load, even if the effect re-runs
 
 function EditModal({ item, onClose }) {
   const [text, setText] = useState(item.text);
@@ -32,7 +37,7 @@ function EditModal({ item, onClose }) {
   );
 }
 
-export default function SnippetsView({ onLock, onMenuToggle, showToast }) {
+export default function SnippetsView({ onLock, onMenuToggle, showToast, headerExtra, headerAction }) {
   const all = snippets.useAll();
   const [text, setText] = useState('');
   const [source, setSource] = useState('');
@@ -41,7 +46,11 @@ export default function SnippetsView({ onLock, onMenuToggle, showToast }) {
   const textRef = useRef(null);
 
   useEffect(() => {
-    const onNew = () => { if (textRef.current?.closest('[aria-hidden="false"]')) textRef.current.focus(); };
+    if (sharedOnLoad && !toldShared) { toldShared = true; showToast?.('success', 'Saved to Snippets', sharedOnLoad.text.slice(0, 60), 4000); }
+  }, [showToast]);
+
+  useEffect(() => {
+    const onNew = () => { if (textRef.current?.closest('[aria-hidden="false"]') && textRef.current.offsetParent) textRef.current.focus(); };
     window.addEventListener('anonvault:new', onNew);
     return () => window.removeEventListener('anonvault:new', onNew);
   }, []);
@@ -60,14 +69,24 @@ export default function SnippetsView({ onLock, onMenuToggle, showToast }) {
       .catch(() => showToast?.('error', 'Could not copy', 'Select the text and copy it instead.'));
   };
 
+  // Copy into Ideas or Board; the snippet stays here. First line = title.
+  const send = (s, where) => {
+    const title = s.text.split('\n')[0].trim().slice(0, 80);
+    const links = s.source ? [{ url: s.source, label: '' }] : [];
+    const saved = where === 'ideas'
+      ? addIdea({ title, content: s.text, links })
+      : addItem({ title, description: s.text, links });
+    if (saved) showToast?.('success', where === 'ideas' ? 'Copied to Ideas' : 'Copied to Board', title, 5000, { label: 'Open', onClick: () => goTo(where) });
+  };
+
   const q = query.trim().toLowerCase();
   const list = all.filter(s => !q || (s.text + ' ' + (s.source || '')).toLowerCase().includes(q));
 
   return (
     <div className="h-full flex flex-col">
-      <PageHeader title="Snippets" stats={[{ value: all.length, label: 'saved', always: true }]} onMenuToggle={onMenuToggle} onLock={onLock} />
+      <PageHeader title="Notes" headerChildren={headerExtra} actions={headerAction} stats={[{ value: all.length, label: 'saved', always: true }]} onMenuToggle={onMenuToggle} onLock={onLock} />
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-[860px] mx-auto px-4 lg:px-6 py-6 space-y-5">
+        <div className="max-w-[1100px] mx-auto px-4 lg:px-6 py-6 space-y-5">
           <Card className="p-3">
             <form onSubmit={add} className="space-y-2">
               <textarea ref={textRef} value={text} onChange={e => setText(e.target.value)} rows={3}
@@ -107,6 +126,8 @@ export default function SnippetsView({ onLock, onMenuToggle, showToast }) {
                     ) : <span />}
                     <span className="flex shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                       <button onClick={() => copy(s)} className="icon-btn !w-7 !h-7" title="Copy"><Copy size={12} /></button>
+                      <button onClick={() => send(s, 'ideas')} className="icon-btn !w-7 !h-7" title="Copy to Ideas"><Lightbulb size={12} /></button>
+                      <button onClick={() => send(s, 'board')} className="icon-btn !w-7 !h-7" title="Copy to Board"><KanbanSquare size={12} /></button>
                       <button onClick={() => setEditing(s)} className="icon-btn !w-7 !h-7" title="Edit"><Pencil size={12} /></button>
                       <button onClick={() => remove(s)} className="icon-btn !w-7 !h-7 hover:!text-rose-400" title="Delete"><Trash2 size={12} /></button>
                     </span>

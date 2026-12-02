@@ -33,3 +33,10 @@ export function stepsIn(text) {
     .filter(Boolean)
     .slice(0, 20);
 }
+
+/** A new idea with every field the Ideas screen expects. */
+export function addIdea({ title, content = '', links = [], images = [], tags = [], due_date = null }) {
+  const clean = (title || '').trim();
+  if (!clean) return null;
+  return ideas.add({ title: clean, content, image_url: '', images, links, tags, status: 'new', due_date });
+}

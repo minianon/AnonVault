@@ -13,6 +13,7 @@
    ───────────────────────────────────────────────────────── */
 
 import { createCollection } from './localStore';
+import { ideas } from './ideas';
 
 export const board = createCollection({
   storageKey: 'anonvault_board',
@@ -92,4 +93,29 @@ export function dueInfo(item, today = new Date()) {
   if (days === 1) return { days, text: 'Tomorrow' + at, tone: 'warn' };
   if (days <= 7) return { days, text: d.toLocaleDateString(undefined, { weekday: 'short' }) + at, tone: 'neutral' };
   return { days, text: d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + at, tone: 'neutral' };
+}
+
+/**
+ * Card back to Ideas: onto the idea it was started from when that still
+ * exists (keeping image captions), otherwise a new idea. The card leaves
+ * the board. Returns { idea, undo }.
+ */
+export function moveCardToIdeas(card) {
+  const prev = ideas.getAll().find(i => i.id === card.promoted_from) || null;
+  const oldImages = prev?.images || [];
+  const fields = {
+    title: card.title,
+    content: card.description || '',
+    links: toCardLinks(card.links),
+    images: toCardImages(card.images).map(url => oldImages.find(im => im?.url === url) || { url, caption: '' }),
+    due_date: card.due_date || null,
+  };
+  const idea = prev
+    ? ideas.update(prev.id, { ...fields, status: 'exploring' })
+    : ideas.add({ ...fields, image_url: '', tags: card.label && card.label !== 'Idea' ? [card.label] : [], status: 'new' });
+  board.remove(card.id);
+  return {
+    idea,
+    undo: () => { board.restore(card); if (prev) ideas.restore(prev); else ideas.remove(idea.id); },
+  };
 }

@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import Sidebar from './components/Sidebar';
-import { NAV } from './nav';
+import { NAV, NOTES_TABS, NOTES_TAB_KEY } from './nav';
 import Logo from './components/Logo';
 import { ToastProvider, useToast } from './components/Toast';
+import AuthGate from './components/SignIn';
+import SyncBar from './components/SyncBar';
+import { downloadBackup } from './utils/backup';
 import GlobalTooltip from './components/GlobalTooltip';
 import MobileTabBar, { MOBILE_TAB_BAR_HEIGHT } from './components/MobileTabBar';
 import { Lock, LockOpen, Delete } from 'lucide-react';
@@ -81,9 +84,8 @@ const TimelineView   = lazyView(() => import('./components/TimelineView'));
 const IdeasSection   = lazyView(() => import('./components/IdeasSection'));
 const TasksView      = lazyView(() => import('./components/TasksView'));
 const BoardView      = lazyView(() => import('./components/BoardView'));
-const QuotesView     = lazyView(() => import('./components/QuotesView'));
-const SnippetsView   = lazyView(() => import('./components/SnippetsView'));
-const PostsView      = lazyView(() => import('./components/PostsView'));
+const NotesSection   = lazyView(() => import('./components/NotesSection'));
+const MeetingsView   = lazyView(() => import('./components/MeetingsView'));
 const CalendarView   = lazyView(() => import('./components/CalendarView'));
 const DashboardView  = lazyView(() => import('./components/DashboardView'));
 const CommandPalette = lazyView(() => import('./components/CommandPalette'));
@@ -533,6 +535,8 @@ function AppInner() {
   const [activeTab, setActiveTab] = useState(() => {
     // Installed-app shortcuts open a section directly (/?tab=calendar).
     const t = new URLSearchParams(window.location.search).get('tab');
+    // Snippets, Quotes and Posts are Notes tabs now (also the phone Share target).
+    if (NOTES_TABS.includes(t)) { try { localStorage.setItem(NOTES_TAB_KEY, t); } catch { /* ignore */ } return 'notes'; }
     return NAV.some(n => n.id === t) ? t : 'dashboard';
   });
   const [initIdeaId, setInitIdeaId] = useState(null);
@@ -1098,10 +1102,11 @@ function AppInner() {
           mobileOpen={mobileMenuOpen}
           setMobileOpen={setMobileMenuOpen}
           onOpenPalette={() => setPaletteOpen(true)}
-          onLock={handleLock}
+          onBackup={() => downloadBackup({ applications, project_ideas: projectIdeas })}
         />
 
         <main className="flex-1 h-full overflow-hidden flex flex-col relative min-w-0">
+          <SyncBar onRetry={syncLocalFirstStores} />
           {errorMsg && (
             <div className="px-6 h-10 bg-rose-500/[0.08] border-b border-rose-500/20 text-[13px] text-rose-300 flex items-center justify-between shrink-0">
               <span className="truncate">{errorMsg}</span>
@@ -1165,15 +1170,11 @@ function AppInner() {
                   onLock={handleLock} onMenuToggle={menu} showToast={showToast} />
               </Suspense></div>
 
-              <div {...panel('quotes')}><Suspense fallback={<ViewFallback />}>
-                <QuotesView onLock={handleLock} onMenuToggle={menu} showToast={showToast} />
+              <div {...panel('meetings')}><Suspense fallback={<ViewFallback />}>
+                <MeetingsView onLock={handleLock} onMenuToggle={menu} showToast={showToast} />
               </Suspense></div>
-
-              <div {...panel('snippets')}><Suspense fallback={<ViewFallback />}>
-                <SnippetsView onLock={handleLock} onMenuToggle={menu} showToast={showToast} />
-              </Suspense></div>
-              <div {...panel('posts')}><Suspense fallback={<ViewFallback />}>
-                <PostsView onLock={handleLock} onMenuToggle={menu} showToast={showToast} />
+              <div {...panel('notes')}><Suspense fallback={<ViewFallback />}>
+                <NotesSection onLock={handleLock} onMenuToggle={menu} showToast={showToast} />
               </Suspense></div>
               <div {...panel('ideas')}><Suspense fallback={<ViewFallback />}>
                 <IdeasSection
@@ -1261,7 +1262,7 @@ function App() {
   return (
     <ToastProvider>
       <GlobalTooltip />
-      <AppInner />
+      <AuthGate><AppInner /></AuthGate>
     </ToastProvider>
   );
 }

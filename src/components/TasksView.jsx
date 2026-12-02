@@ -2,20 +2,21 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Plus, Trash2, Edit3, X, ChevronDown, Check, RotateCcw,
   ChevronLeft, ChevronRight as ChevronRightIcon, Repeat2,
-  ListChecks, EyeOff, CheckCheck, CalendarRange, NotebookPen, Flag, Calendar, CheckSquare
+  ListChecks, EyeOff, CheckCheck, CalendarRange, NotebookPen, Flag, Calendar, CheckSquare, KanbanSquare
 } from 'lucide-react';
 import {
   getTasksForDate, getTasksForDateSync, addTask, updateTask, deleteTask,
   toggleTaskCompletion, toggleSubtaskCompletion
 } from '../services/tasks';
 import { useShortcutHooks } from '../utils/useShortcutHooks';
+import { board, addItem } from '../services/board';
 import { Play as PlayIcon, Square as StopIcon } from 'lucide-react';
 import { sessions as focusSessions, startSession, stopSession, durationMs, formatDuration, useNow } from '../services/focus';
 import { getHabitGrid, getStreakDetails } from '../services/tasks';
 import { Zap } from 'lucide-react';
 import { getNote, setNote } from '../services/journal';
 import { usePref, getPref } from '../services/prefs';
-import { PageHeader, Card, CardHeader, Empty, Progress, Select, Modal, StreakIcon } from './ui';
+import { PageHeader, Card, CardHeader, Empty, Progress, Select, Modal, StreakIcon, NewButton } from './ui';
 import { useHoverTip } from '../utils/useHoverTip';
 import { EditorLayout, PropRow, TitleInput, SectionTitle, DueField, ComposerShell } from './editor';
 import { parseCapture, parseRepeat, formatWhen } from '../services/nlp';
@@ -672,7 +673,7 @@ function TaskComposer({ inputRef, defaultDate, onAdd, onExpand }) {
   );
 }
 
-function TaskFormModal({ isOpen, onClose, onSave, onDelete, editingTask, defaultDate, showToast, applications, draft }) {
+function TaskFormModal({ isOpen, onClose, onSave, onDelete, onMoveToBoard, editingTask, defaultDate, showToast, applications, draft }) {
   const [title,         setTitle]         = useState('');
   const [priority,      setPriority]      = useState('medium');
   const [isRecurring,   setIsRecurring]   = useState(false);
@@ -743,6 +744,12 @@ function TaskFormModal({ isOpen, onClose, onSave, onDelete, editingTask, default
           <button type="button" onClick={onDelete}
             className="btn-danger h-8 px-3 rounded-lg text-[13px] cursor-pointer mr-auto inline-flex items-center gap-1.5">
             <Trash2 size={13} /><span className="hidden sm:inline">Delete</span>
+          </button>
+        )}
+        {editingTask && !editingTask.is_recurring && onMoveToBoard && (
+          <button type="button" onClick={onMoveToBoard} title="Turn this task into a Board card"
+            className="btn-ghost h-8 px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5">
+            <KanbanSquare size={13} /><span className="hidden sm:inline">Move to Board</span>
           </button>
         )}
         <span className="hidden sm:flex items-center gap-1 text-[11.5px] text-slate-600 mr-1"><span className="kbd">Ctrl</span><span className="kbd">↵</span> save</span>
@@ -1016,6 +1023,22 @@ export default function TasksView({ showToast, onTasksChange, tasksVersion, onLo
     setBusy(false);
   };
 
+  // A one-off task that turned out bigger: it becomes a Board card (subtasks
+  // as "- " lines, its date as the due date) and leaves the checklist.
+  const handleMoveToBoard = async task => {
+    const card = addItem({
+      title: task.title, priority: task.priority || 'medium', due_date: task.date || null,
+      description: (task.subtasks || []).map(st => `- ${st.title}`).join('\n'),
+      ...(task.completed ? { status: 'done' } : {}),
+    });
+    if (!card) return;
+    try { await deleteTask(task.id); } catch (err) { board.remove(card.id); showToast?.('error', 'Could not move', task.title); console.error(err); return; }
+    await refresh();
+    showToast?.('success', 'Moved to Board', task.title, 6000, {
+      label: 'Undo', onClick: async () => { board.remove(card.id); await addTask(task); await refresh(); },
+    });
+  };
+
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
     setBusy(true);
@@ -1135,13 +1158,7 @@ export default function TasksView({ showToast, onTasksChange, tasksVersion, onLo
               <ChevronRightIcon size={14} />
             </button>
           </div>
-          <button
-            onClick={openNew}
-            className="btn-primary h-8 px-2.5 sm:px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5"
-            title="New task" aria-label="New task">
-            <Plus size={14} />
-            <span className="hidden sm:inline">New task</span>
-          </button>
+          <NewButton label="task" onClick={openNew} />
         </>} />
 
       <div className="flex-1 overflow-y-auto">
@@ -1258,6 +1275,7 @@ export default function TasksView({ showToast, onTasksChange, tasksVersion, onLo
         onSave={t => { setDraft(null); return handleSave(t); }}
         draft={draft}
         onDelete={() => { const t = editingTask; setIsFormOpen(false); setEditingTask(null); setDeleteTarget(t); }}
+        onMoveToBoard={() => { const t = editingTask; setIsFormOpen(false); setEditingTask(null); handleMoveToBoard(t); }}
         editingTask={editingTask}
         defaultDate={selectedDate}
         showToast={showToast}

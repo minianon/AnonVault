@@ -20,7 +20,7 @@ AnonVault is a private, keyboard-first workspace for running your day: what you 
 
 Version 2 is a ground-up redesign: a calm neutral interface (Geist type, hairline borders, one accent, no glow), short purposeful motion, and two new sections built for daily use — **Focus** and **Money**.
 
-> **Please read [Security posture](#security-posture) before deploying this anywhere public.** The passcode is a UI gate, not an access control.
+> **Read [Security posture](#security-posture) before deploying.** Run `migrations/010_owner_only.sql` so only your account can reach the data; the passcode alone is just a screen lock.
 
 ---
 
@@ -29,15 +29,15 @@ Version 2 is a ground-up redesign: a calm neutral interface (Geist type, hairlin
 | # | Section | What it is for |
 | :--- | :--- | :--- |
 | 1 | **Today** | The home screen: a hero with quick actions (task, timer, expense, card, quote) and a progress ring; today's checklist, Board cards in progress or due, running timers, spending against budget, the next deadlines, and your quotes shown one after another. |
-| 2 | **Checklist** | Recurring (daily / weekdays / weekends / custom weekly) and one-off daily tasks with subtasks and priorities, per-day completion and a one-line daily log. |
-| 3 | **Board** | Issues, to-dos and reminders for anything — a project, a company, yourself. To do → In progress → Done; drag or click to move. Cards carry a description, links, images (upload or paste), a label, priority, and a due date + time. **Type naturally** — `call bank tomorrow 5pm #personal !high` fills all of that in. Start a **timer on any card** and see time tracked per card. |
-| 4 | **Calendar** | One month view of everything dated: hackathon deadlines, Board due dates, EMIs, income received and dated checklist tasks. Filter by type, pick a day for its agenda (with focus time and spend), tick cards/EMIs off, or add a card on that day. |
-| 5 | **Focus** | "What am I doing right now." Start a timer with a label, a free-text **source** (company, client…) and a project. Several can run at once; the day timeline shows parallel work in lanes. Hours per source next to the income it brought in. |
-| 6 | **Money** | **Overview:** log an expense or *extra income* (money that isn't one of your monthly sources) in seconds, budget bar with even-pace marker, category and daily charts, CSV export. **Income sources:** fixed amount or min–max range, linked to a company — tick off "Nov received", "Dec received"; click a tick to undo. **EMIs:** monthly amount and optional number of months (empty = no end); "Nov paid" ticks log the expense and undo on click. **Investments:** trading accounts, SIPs, stocks, FDs, gold, crypto — money put in, withdrawn and the balance now, profit that counts withdrawals, full history with undo. **Lending:** lent/borrowed, repayments, due dates, per-person balance. |
-| 7 | **Ideas** | Two tabs. **Project:** idea capture with tags, links and images; send one to the Board when it's time. **Income:** side-income ideas with rough monthly potential, from idea → testing → earning. |
-| 8 | **Hackathons** | Deadlines, onsite/remote, travel, links and notes; a per-event checklist and a retrospective. |
-| 9 | **Review** | Completion rate and streaks over 7/30/90 days, skipped tasks, the hackathon funnel and targets. |
-| 10 | **Quotes** | Your quote collection. Today rotates through them. |
+| 2 | **Calendar** | Month, week or day view of everything dated: meetings, hackathon deadlines, Board due dates, EMIs, income received and dated checklist tasks. Filter by type, pick a day for its agenda, or add a card on that day. |
+| 3 | **Meetings** | One-time and repeating meetings (standups, client calls, classes) with join links, an agenda and reminders. They also show on Calendar and Today. |
+| 4 | **Checklist** | Recurring (daily / weekdays / weekends / custom weekly) and one-off daily tasks with subtasks and priorities, per-day completion and a one-line daily log. |
+| 5 | **Board** | Issues, to-dos and reminders for anything — a project, a company, yourself. To do → In progress → Done; drag or click to move. Cards carry a description, links, images (upload or paste), a label, priority, and a due date + time. **Type naturally** — `call bank tomorrow 5pm #personal !high` fills all of that in. Start a **timer on any card** and see time tracked per card. Send a card back to **Ideas** when it isn't ready yet. |
+| 6 | **Focus** | "What am I doing right now." Start a timer with a label, a free-text **source** (company, client…) and a project. Several can run at once; the day timeline shows parallel work in lanes. Hours per source next to the income it brought in. |
+| 7 | **Money** | **Overview:** log an expense or *extra income* (money that isn't one of your monthly sources) in seconds, budget bar with even-pace marker, category and daily charts, CSV export. **Income sources:** fixed amount or min–max range, linked to a company — tick off "Nov received", "Dec received"; click a tick to undo. **EMIs:** monthly amount and optional number of months (empty = no end); "Nov paid" ticks log the expense and undo on click. **Investments:** trading accounts, SIPs, stocks, FDs, gold, crypto — money put in, withdrawn and the balance now, profit that counts withdrawals, full history with undo. **Lending:** lent/borrowed, repayments, due dates, per-person balance. |
+| 8 | **Ideas** | Two tabs. **Project:** idea capture with tags, links and images; send one to the Board when it's time. **Income:** side-income ideas with rough monthly potential, from idea → testing → earning. |
+| 9 | **Hackathons** | Deadlines, onsite/remote, travel, links and notes; a per-event checklist and a retrospective. |
+| 0 | **Notes** | Three tabs. **Snippets:** text you find online worth keeping, with a source link; on Android, share straight in from any app. **Quotes:** your quote collection, rotated on Today. **Posts:** 1–2 line notes that become social posts — write them here and mark them posted, or let an automation pick them up. |
 
 ---
 
@@ -95,13 +95,11 @@ Open [http://localhost:5173](http://localhost:5173).
 
 ## Security posture
 
-Be clear-eyed about what the lock screen does and does not do:
-
-- **`VITE_*` variables are inlined into the client bundle at build time.** `VITE_APP_PIN` and `VITE_SUPABASE_ANON_KEY` are both readable in the deployed JavaScript.
-- **The gate is `sessionStorage`.** Authorization is a `minianon_authorized` flag, settable from devtools.
-- **`schema.sql` disables Row Level Security on every table.** With RLS off, anyone holding the URL and anon key can read and write all rows directly through the Supabase REST API, without ever loading the app.
-
-Treat the PIN as a privacy screen against casual shoulder-surfing, not as security. If you deploy this publicly and care about the data, enable RLS, create a Supabase Auth user, and scope every policy to `auth.uid()` — or put the whole app behind host-level access control.
+- **Data is locked to the owner's account.** `migrations/010_owner_only.sql` turns on Row Level Security for every table and only allows the one Supabase Auth user recorded in `app_owner`. The anon key in the bundle can no longer read or write anything on its own.
+- **Each device signs in once** (email + password). The session stays on that device.
+- **The passcode is a quick lock, not security.** `VITE_APP_PIN` is readable in the deployed JavaScript; it only hides the screen.
+- **Image URLs are public** (the `idea-images` bucket is readable by link), but only the owner can upload or delete.
+- Scripts that need the data without signing in (e.g. the x-queue posting job) use the `service_role` key, which must never go in the app.
 
 ---
 

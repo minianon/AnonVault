@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, ChevronRight, CalendarRange, KanbanSquare, CheckSquare, Lightbulb,
-  Plus, Check, Timer, Video, ExternalLink, Repeat2, ChevronDown,
+  Plus, Check, Timer, Video, ExternalLink, Repeat2, ChevronDown, Wallet,
 } from 'lucide-react';
 import { board, addItem, moveItem, dueInfo } from '../services/board';
-import { monthLabel, shiftMonth } from '../services/money';
+import { monthLabel, shiftMonth, emis as emiStore, loans as loanStore, incomeSources as sourceStore, transactions as txStore, moneyDueBetween, payEmi, receiveIncome } from '../services/money';
 import { ideas as ideaStore } from '../services/ideas';
 import { usePref } from '../services/prefs';
 import { sessions, totalForDay, formatDuration, useFocusGoal } from '../services/focus';
@@ -14,20 +14,22 @@ import { addToChecklist } from '../utils/jump';
 import { PageHeader, Card, Empty, Segmented } from './ui';
 import { meetings as meetingStore, occurrencesBetween, timeRange, repeatLabel, linkHref, skipOccurrence, saveMeeting, formatTime } from '../services/meetings';
 import MeetingModal from './MeetingModal';
-import MeetingsView from './MeetingsView';
 import TimeGrid from './TimeGrid';
+import TimerButton from './TimerButton';
 
-const VIEW_OPTIONS = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }, { value: 'meetings', label: 'Meetings' }];
+const VIEW_OPTIONS = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }];
 
 /* What the Calendar shows: everything with a date to act on — meetings,
-   the checklist, Board cards, hackathon deadlines and ideas with a
-   deadline. Money (EMIs, income) lives in Money. */
+   the checklist, Board cards, hackathon deadlines, ideas with a deadline,
+   and money on a date (expected income, EMI instalments, lending due
+   dates). Day-to-day spending stays in Money. */
 const KINDS = {
   meeting:   { label: 'Meetings',   color: '#c49cff', icon: Video },
   task:      { label: 'Checklist',  color: '#a1a1aa', icon: CheckSquare },
   card:      { label: 'Board',      color: '#6c96ff', icon: KanbanSquare },
   hackathon: { label: 'Hackathons', color: '#f0b445', icon: CalendarRange },
   idea:      { label: 'Ideas',      color: '#f7cf7b', icon: Lightbulb },
+  money:     { label: 'Money',      color: '#4fd1a0', icon: Wallet },
 };
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -103,7 +105,11 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
   const [hidden, setHidden] = useState(() => new Set());
   const [draft, setDraft] = useState('');
   const [addAs, setAddAs] = useState('card');
-  const [view, setView] = useState(() => localStorage.getItem('anonvault_calendar_view') || 'month');
+  // 'meetings' was a Calendar view before Meetings became its own section.
+  const [view, setView] = useState(() => {
+    const v = localStorage.getItem('anonvault_calendar_view');
+    return VIEW_OPTIONS.some(o => o.value === v) ? v : 'month';
+  });
   const [weekStart, setWeekStart] = useState(() => ymdOf(mondayOf(new Date())));
   const [dragId, setDragId] = useState(null);
   const [dropKey, setDropKey] = useState(null);
@@ -130,6 +136,10 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
   const [archivedIdeas] = usePref('anonvault_ideas_archived', []);
   const focusList = sessions.useAll();
   const meetingList = meetingStore.useAll();
+  const emiList = emiStore.useAll();
+  const loanList = loanStore.useAll();
+  const sourceList = sourceStore.useAll();
+  const txList = txStore.useAll();
 
   const days = useMemo(() => (view === 'week'
     ? Array.from({ length: 7 }, (_, i) => addDays(new Date(weekStart + 'T00:00:00'), i))
@@ -172,6 +182,7 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
       if (!i.due_date || archived.has(i.id)) continue;
       push(i.due_date, { kind: 'idea', id: i.id, title: i.title, sub: i.status === 'ready' ? 'Ready to build' : i.status === 'exploring' ? 'Exploring' : 'Idea', overdue: i.due_date < today });
     }
+    for (const m of moneyDueBetween(emiList, loanList, rangeFrom, rangeTo, new Date(), sourceList, txList)) push(m.date, { kind: 'money', ...m });
     // The whole checklist: one-off tasks on their date, repeating ones on
     // every day they're due, each with that day's done state.
     for (const d of days) {
@@ -186,7 +197,7 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
     return map;
     // tasksVersion re-reads the checklist cache after edits elsewhere
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [applications, cards, ideaList, archivedIdeas, meetingList, days, rangeFrom, rangeTo, tasksVersion, today]);
+  }, [applications, cards, ideaList, archivedIdeas, meetingList, emiList, loanList, sourceList, txList, days, rangeFrom, rangeTo, tasksVersion, today]);
 
   const visible = date => (byDate.get(date) || [])
     .filter(e => !hidden.has(e.kind))
@@ -197,10 +208,6 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
   const dayTasksDone = dayTasks.filter(e => e.done).length;
   const selDate = new Date(selected + 'T00:00:00');
   const focusMs = totalForDay(focusList, selDate);
-
-  // header counts for the month (or week) on screen
-  const inMonth = [...byDate.entries()].filter(([d]) => (view === 'month' ? d.startsWith(month) : d >= rangeFrom && d <= rangeTo)).flatMap(([, l]) => l);
-  const count = k => inMonth.filter(e => e.kind === k && !e.done).length;
 
   const go = d => { setMonth(d.slice(0, 7)); setWeekStart(ymdOf(mondayOf(new Date(d + 'T00:00:00')))); setSelected(d); };
   const changeView = v => {
@@ -307,6 +314,7 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
     else if (ev.kind === 'hackathon') onSelectHackathon?.(ev.id);
     else if (ev.kind === 'idea') { if (onOpenIdea) onOpenIdea(ev.id); else setActiveTab('ideas'); }
     else if (ev.kind === 'task') { if (onOpenChecklistDate) onOpenChecklistDate(ev.date); else setActiveTab('tasks'); }
+    else if (ev.kind === 'money') { setActiveTab('money'); window.dispatchEvent(new CustomEvent('anonvault:money-tab', { detail: ev.moneyTab })); }
   };
 
   /** Tick a checklist task for that day, right here. Not for days still to come. */
@@ -337,6 +345,21 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
   };
   const selectedLabel = selected === today ? 'today' : new Date(selected + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 
+  // Money from the day panel: pay the EMI / log the income, with Undo.
+  const moneyAction = ev => {
+    if (ev.emiId) {
+      const e = emiList.find(x => x.id === ev.emiId);
+      if (!e) return;
+      const { undo } = payEmi(e);
+      showToast?.('success', 'EMI paid', ev.title.replace('EMI · ', ''), 6000, { label: 'Undo', onClick: undo });
+    } else if (ev.sourceId) {
+      const src = sourceList.find(x => x.id === ev.sourceId);
+      if (!src) return;
+      const { undo } = receiveIncome(src, ev.date.slice(0, 7), ev.amount);
+      showToast?.('success', 'Income logged', src.name, 6000, { label: 'Undo', onClick: undo });
+    }
+  };
+
   const quickDone = ev => {
     if (ev.kind === 'card') {
       const prev = ev.item.status;
@@ -345,23 +368,9 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
     }
   };
 
-  // Meetings is the third view of the Calendar, with the same switcher on top.
-  if (view === 'meetings') {
-    return (
-      <MeetingsView onLock={onLock} onMenuToggle={onMenuToggle} showToast={showToast} title="Calendar"
-        viewSwitch={<Segmented size="sm" value={view} onChange={changeView} options={VIEW_OPTIONS} />} />
-    );
-  }
-
   return (
     <div className="h-full flex flex-col">
       <PageHeader title="Calendar"
-        stats={[
-          { value: count('meeting'), label: 'meetings' },
-          { value: count('hackathon'), label: 'deadlines', tone: 'warn' },
-          { value: count('card'), label: 'cards due' },
-          { value: count('idea'), label: 'idea deadlines' },
-        ]}
         onMenuToggle={onMenuToggle} onLock={onLock}
         actions={<>
           <div className="hidden sm:block">
@@ -583,21 +592,26 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
               </div>
 
               <form onSubmit={addOnDay} className="px-3 pt-3">
-                <div className="flex items-center gap-2 h-9 px-2.5 rounded-lg border border-dashed border-white/[0.1] focus-within:border-white/[0.2] focus-within:border-solid transition-colors">
-                  <Plus size={14} className="text-slate-500" />
-                  <input ref={addInputRef} value={draft} onChange={e => setDraft(e.target.value)} placeholder={addAs === 'task' ? 'Add a task on this day…' : addAs === 'meeting' ? 'Add a meeting… e.g. standup at 10' : 'Add a card on this day…'}
-                    className="flex-1 min-w-0 bg-transparent text-[13px] text-slate-100 placeholder:text-slate-500 outline-none" />
-                  <div className="flex items-center p-0.5 rounded-md bg-white/[0.04] border border-white/[0.06] shrink-0" role="radiogroup" aria-label="Add as">
+                <div className="rounded-xl border border-white/[0.09] bg-black/20 focus-within:border-white/[0.2] transition-colors">
+                  <div className="flex items-center gap-2 px-2.5 h-10">
+                    <Plus size={14} className="text-slate-500 shrink-0" />
+                    <input ref={addInputRef} value={draft} onChange={e => setDraft(e.target.value)} placeholder={addAs === 'task' ? 'Add a task on this day…' : addAs === 'meeting' ? 'Add a meeting… e.g. standup at 10' : 'Add a card on this day…'}
+                      className="flex-1 min-w-0 bg-transparent text-[13px] text-slate-100 placeholder:text-slate-500 outline-none" />
+                  </div>
+                  <div className="flex items-center gap-1 px-2 py-1.5 border-t border-white/[0.05]" role="radiogroup" aria-label="Add as">
+                    <span className="text-[11.5px] text-slate-500 mx-1">Add as</span>
                     {[['card', 'Card'], ['task', 'Task'], ['meeting', 'Meeting']].map(([v, l]) => (
-                      <button key={v} type="button" role="radio" aria-checked={addAs === v} onClick={() => setAddAs(v)}
-                        className={`h-5 px-1.5 rounded text-[11px] cursor-pointer transition-colors ${addAs === v ? 'bg-white/[0.1] text-slate-100' : 'text-slate-500 hover:text-slate-300'}`}>{l}</button>
+                      <button key={v} type="button" role="radio" aria-checked={addAs === v} onClick={() => { setAddAs(v); addInputRef.current?.focus(); }}
+                        className={`h-6 px-2 rounded-md text-[11.5px] cursor-pointer transition-colors ${addAs === v ? 'bg-white/[0.1] text-slate-100' : 'text-slate-500 hover:text-slate-200 hover:bg-white/[0.04]'}`}>{l}</button>
                     ))}
+                    <button type="submit" disabled={!draft.trim()}
+                      className="ml-auto btn-primary h-6 px-2.5 rounded-md text-[12px] cursor-pointer disabled:opacity-40 disabled:cursor-default">Add</button>
                   </div>
                 </div>
               </form>
 
               {dayEvents.length === 0 ? (
-                <Empty icon={CalendarRange} title="Nothing on this day" body="Meetings, your checklist, Board cards with a due date, hackathon deadlines and ideas with a deadline all show up here." />
+                <Empty icon={CalendarRange} title="Nothing on this day" body="Meetings, your checklist, Board cards with a due date, hackathon and idea deadlines, EMIs, lending and expected income all show up here." />
               ) : dayOthers.length > 0 && (
                 <ul className="p-2">
                   {dayOthers.map(ev => {
@@ -622,6 +636,18 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
                             className="h-7 px-2 rounded-md border border-white/[0.1] text-[12px] text-slate-300 hover:text-slate-50 hover:border-white/[0.2] inline-flex items-center gap-1 shrink-0 transition-colors">
                             Join <ExternalLink size={11} />
                           </a>
+                        )}
+                        {ev.kind === 'card' && !ev.done && (
+                          <TimerButton label={ev.title} project={ev.sub || null} board_id={ev.id} onStarted={() => showToast?.('success', 'Timer started', ev.title)} />
+                        )}
+                        {(ev.kind === 'idea' || ev.kind === 'hackathon') && (
+                          <TimerButton label={ev.title} project={ev.title} onStarted={() => showToast?.('success', 'Timer started', ev.title)} />
+                        )}
+                        {ev.kind === 'money' && !ev.done && (ev.payable || ev.sourceId) && (
+                          <button onClick={() => moneyAction(ev)}
+                            className="h-7 px-2 rounded-md border border-white/[0.1] text-[12px] text-slate-300 hover:text-emerald-300 hover:border-emerald-400/40 inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors">
+                            <Check size={12} /> {ev.emiId ? 'Paid' : 'Received'}
+                          </button>
                         )}
                         {canTick && (
                           <button onClick={() => quickDone(ev)} title="Mark done"
@@ -671,6 +697,7 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
                             {ev.repeats && <Repeat2 size={11} className="text-slate-600 shrink-0" />}
                           </button>
                           {ev.priority === 'high' && !ev.done && <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" title="High priority" />}
+                          {!ev.done && <TimerButton label={ev.title} task_id={ev.task.id} onStarted={() => showToast?.('success', 'Timer started', ev.title)} />}
                         </li>
                       );
                     })}

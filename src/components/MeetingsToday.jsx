@@ -95,7 +95,8 @@ export default function MeetingsToday({ setActiveTab, showToast }) {
       <CardHeader icon={Video} title="Meetings" meta={todays.length ? `${left} of ${todays.length} left` : null}
         action={<div className="flex items-center gap-1">
           <ReminderControl />
-          <LinkButton onClick={() => { setActiveTab('calendar'); window.dispatchEvent(new CustomEvent('anonvault:calendar-view', { detail: 'meetings' })); }}>All meetings <ChevronRight size={12} /></LinkButton>
+          <button onClick={() => setEditing({ meeting: null, date: today })} className="icon-btn" title="New meeting" aria-label="New meeting"><Plus size={14} /></button>
+          <LinkButton onClick={() => setActiveTab('meetings')}>All meetings <ChevronRight size={12} /></LinkButton>
         </div>} />
       {todays.length === 0 ? (
         <div className="px-4 pb-4 flex items-center gap-2">
@@ -104,7 +105,6 @@ export default function MeetingsToday({ setActiveTab, showToast }) {
               ? <>No meetings today. Next: <button onClick={() => setEditing({ meeting: upcoming.m, date: upcoming.d })} className="text-slate-300 hover:text-slate-100 cursor-pointer">{upcoming.m.title}</button>, {new Date(upcoming.d + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}{upcoming.m.start_time ? ` · ${timeRange(upcoming.m)}` : ''}</>
               : 'No meetings today.'}
           </p>
-          <button onClick={() => setEditing({ meeting: null, date: today })} className="icon-btn shrink-0" title="New meeting" aria-label="New meeting"><Plus size={14} /></button>
         </div>
       ) : (
         <ul className="px-2 pb-2">

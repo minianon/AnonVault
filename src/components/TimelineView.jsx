@@ -10,7 +10,7 @@ import { formatDate, getStatusStyles, sortApplicationsByDeadline, groupApplicati
 import { getHackathonProgress } from '../services/tasks';
 import { useShortcutHooks } from '../utils/useShortcutHooks';
 import { ymdLocal, hostOf } from '../utils/links';
-import { PageHeader, Empty, Progress, Select, Combo, Modal } from './ui';
+import { PageHeader, Empty, Progress, Select, Combo, Modal, NewButton, ArchiveToggle } from './ui';
 import TimerButton from './TimerButton';
 import { EditorLayout, PropRow, TitleInput, DescriptionInput, DueField, LinksEditor, SectionTitle, ComposerShell } from './editor';
 import { parseCapture, formatWhen } from '../services/nlp';
@@ -463,11 +463,8 @@ export default function TimelineView({
         onMenuToggle={onMenuToggle}
         onLock={onLock}
         actions={
-          <button onClick={handleOpenAdd} className={ctaCls}>
-            <Plus size={14} />
-            <span className="hidden sm:inline">New hackathon</span>
-            <span className="sm:hidden">New</span>
-          </button>
+          <>{(pastApps.length > 0 || showPast) && <ArchiveToggle on={showPast} onChange={setShowPast} count={pastApps.length} />}
+          <NewButton label="hackathon" onClick={handleOpenAdd} /></>
         }
       />
 
@@ -600,20 +597,6 @@ export default function TimelineView({
                       </span>
                     </div>
 
-                    {pastApps.length > 0 && (
-                      <button
-                        onClick={() => setShowPast(p => !p)}
-                        title={showPast
-                          ? 'Back to upcoming hackathons'
-                          : 'Show hackathons whose deadline has already passed'}
-                        aria-pressed={showPast}
-                        className={`${toolBtn} ${showPast ? toggleOn : 'btn-ghost'}`}
-                      >
-                        <History size={13} />
-                        <span>Past</span>
-                        <span className="text-slate-500 tabular-nums">{pastApps.length}</span>
-                      </button>
-                    )}
                   </div>
 
                   {timelineApps.length === 0 ? (

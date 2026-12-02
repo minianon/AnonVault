@@ -87,6 +87,7 @@ export async function setNote(dateStr, note) {
   const client = getSupabaseClient();
   if (!client) return;
   const p = loadPending(); p.add(dateStr); savePending(p);
+  changedDuringSync.forEach(c => c.add(dateStr));
   await pushNote(client, dateStr);
 }
 
@@ -95,13 +96,21 @@ export async function setNote(dateStr, note) {
  * come in, notes cleared elsewhere go away, and unsent local edits are kept
  * and retried. Safe to call when the table does not exist.
  */
+// Dates typed here while a sync waits on the server: their upload can finish
+// before the reply, so the pending set alone would miss them and the
+// server's older copy would replace the note.
+const changedDuringSync = new Set();
+
 export async function syncNotes() {
   const client = getSupabaseClient();
   if (!client) return;
+  const changedDates = new Set();
+  changedDuringSync.add(changedDates);
   try {
+    const pendingBefore = loadPending();
     const { data, error } = await client.from('daily_notes').select('date, note');
     if (error) throw error;
-    const pending = loadPending();
+    const pending = new Set([...pendingBefore, ...changedDates, ...loadPending()]);
     const local = loadAll();
     const next = {};
     for (const row of data || []) {
@@ -122,5 +131,7 @@ export async function syncNotes() {
     for (const d of pending) await pushNote(client, d);
   } catch (err) {
     reportSyncIssue('daily-notes', "Couldn't load daily notes from Supabase — showing this device's copy.", err?.message || err);
+  } finally {
+    changedDuringSync.delete(changedDates);
   }
 }

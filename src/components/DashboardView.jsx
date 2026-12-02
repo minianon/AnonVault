@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Check, ChevronRight, Plus, Repeat2, Play, Square, CalendarClock, CalendarRange, KanbanSquare, TrendingUp, CircleDollarSign,
-  CheckSquare, Timer, X, CornerDownLeft, AlertCircle, Zap,
+  CheckSquare, Timer, X, AlertCircle, Zap, Lightbulb, Bookmark,
 } from 'lucide-react';
 import {
   getTasksForDate, getTasksForDateSync, toggleTaskCompletion, toggleSubtaskCompletion,
@@ -15,18 +15,30 @@ import {
   emis, emiStats, incomeSources, receivedFrom, payEmi, receiveIncome, monthLabel,
   isExtraIncome, categoryMeta,
 } from '../services/money';
-import { board, dueInfo, moveItem } from '../services/board';
-import { quotes, dayOffset } from '../services/quotes';
+import { board, dueInfo, moveItem, addItem } from '../services/board';
+import { addIdea } from '../services/ideas';
+import { addSnippet, fromShare } from '../services/snippets';
+import { parseCapture } from '../services/nlp';
+import { quotes, dayOffset, addQuote } from '../services/quotes';
+import { addPostNote } from '../services/postNotes';
 import { PageHeader, Card, CardHeader, LinkButton, Empty, StreakIcon } from './ui';
 import MeetingsToday from './MeetingsToday';
-import PostNotesToday from './PostNotesToday';
+import { openNotes } from '../nav';
 import { ExtraIncomeForm } from './MoneyOverview';
 
+/* Add to any section without leaving Today. `inline` ones open the one-line
+   box below; the rest need a full form, so they open their section's. */
+/* Where a Snippet-box entry goes (Notes tab). */
+const NOTE_KINDS = [
+  { id: 'snippets', label: 'Snippet' },
+  { id: 'quotes', label: 'Quote' },
+  { id: 'posts', label: 'Post' },
+];
+
 const QUICK_ACTIONS = [
-  { id: 'task', label: 'Task', icon: Plus, inline: true },
-  { id: 'timer', label: 'Timer', icon: Play, inline: true },
-  { id: 'income', label: 'Income', icon: TrendingUp, section: 'Money' },
-  { id: 'board', label: 'Card', icon: KanbanSquare, section: 'Board' },
+  { id: 'card', label: 'Card', icon: KanbanSquare, inline: true, placeholder: 'New card, e.g. call bank tomorrow 5pm #personal !high' },
+  { id: 'idea', label: 'Idea', icon: Lightbulb, inline: true, placeholder: 'An idea, in a few words…' },
+  { id: 'snippet', label: 'Note', icon: Bookmark, inline: true, placeholder: 'A snippet, quote or post idea…' },
 ];
 
 /* Tasks done today as a ring. Fills smoothly when you tick things off. */
@@ -74,10 +86,10 @@ function QuoteLine({ onOpen }) {
   return (
     <button onClick={onOpen} title="Open Quotes"
       onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
-      className="block max-w-[640px] mt-1.5 text-left cursor-pointer transition-[opacity,transform] duration-200"
+      className="group/quote block max-w-[600px] mt-3.5 pl-3 border-l-2 border-white/[0.08] hover:border-white/[0.2] text-left cursor-pointer transition-[opacity,transform,border-color] duration-200"
       style={{ opacity: fading ? 0 : 1, transform: fading ? 'translateY(2px)' : 'none' }}>
-      <span className="text-[13px] italic leading-snug text-slate-500 hover:text-slate-300 transition-colors line-clamp-2">
-        “{q.text}”{by}
+      <span className="text-[13px] leading-snug text-slate-400 group-hover/quote:text-slate-200 transition-colors line-clamp-2">
+        “{q.text}”{by && <span className="text-slate-600">{by}</span>}
       </span>
     </button>
   );
@@ -328,11 +340,12 @@ export default function DashboardView({
     showToast?.('success', 'Extra income added', `${fmt(t.amount)} · ${categoryMeta(t.category).label}`, 6000,
       { label: 'Undo', onClick: () => transactions.remove(t.id) });
   };
-  const overdueCount = attention.filter(a => a.tone === 'bad').length;
 
   /* ── hero ── */
-  const [quickMode, setQuickMode] = useState(null); // null | 'task' | 'timer'
+  const [quickMode, setQuickMode] = useState(null); // null | an inline QUICK_ACTIONS id
   const [quickText, setQuickText] = useState('');
+  // The 'Save as' chip under the Note box; null = Snippet.
+  const [quickPick, setQuickPick] = useState(null);
   const quickRef = useRef(null);
   const go = (tab, moneyTab) => {
     setActiveTab(tab);
@@ -340,9 +353,10 @@ export default function DashboardView({
     setTimeout(() => window.dispatchEvent(new CustomEvent('anonvault:new')), 80);
   };
   const quick = id => {
-    if (id === 'task' || id === 'timer') {
+    if (QUICK_ACTIONS.find(a => a.id === id)?.inline) {
       setQuickMode(m => (m === id ? null : id));
       setQuickText('');
+      setQuickPick(null);
       setTimeout(() => quickRef.current?.focus(), 30);
     } else if (id === 'income') go('money', 'overview');
     else go(id);
@@ -351,36 +365,45 @@ export default function DashboardView({
     e.preventDefault();
     const text = quickText.trim();
     if (!text) return quickRef.current?.focus();
-    if (quickMode === 'task') {
+    // Saved where it belongs; the box stays open for the next one.
+    // (Tasks and timers have their own boxes in the cards below.)
+    let saved = null;
+    if (quickMode === 'card') {
+      const p = parseCapture(text);
+      saved = addItem({ title: p.title, label: p.label || '', priority: p.priority || 'medium', due_date: p.date, due_time: p.time });
+    } else if (quickMode === 'idea') saved = addIdea({ title: text });
+    else if (quickMode === 'snippet') {
+      const kind = quickPick || 'snippets';
+      saved = kind === 'quotes' ? addQuote({ text }) : kind === 'posts' ? addPostNote(text) : addSnippet(fromShare({ text }));
+      if (saved) {
+        const label = NOTE_KINDS.find(k => k.id === kind).label;
+        showToast?.('success', `Saved as a ${label.toLowerCase()}`, saved.text, 4000, { label: 'Open', onClick: () => openNotes(setActiveTab, kind) });
+        setQuickText('');
+        quickRef.current?.focus();
+      }
+      return;
+    }
+    if (saved) {
+      const where = { card: ['Card added to Board', 'board'], idea: ['Idea saved', 'ideas'], snippet: ['Saved to Snippets', null] }[quickMode];
+      showToast?.('success', where[0], saved.title || saved.text, 4000, {
+        label: 'Open', onClick: () => (where[1] ? setActiveTab(where[1]) : openNotes(setActiveTab, 'snippets')),
+      });
       setQuickText('');
-      await onQuickAddTask?.(text);
-      setTasks(getTasksForDateSync(todayStr));
       quickRef.current?.focus();
-    } else if (startSession({ label: text })) {
-      showToast?.('success', 'Timer started', text);
-      setQuickText('');
-      setQuickMode(null);
     }
   };
 
   const clock = new Date(now);
   const summary = [];
-  if (tasks.length) summary.push(done === tasks.length ? 'All tasks done' : `${tasks.length - done} task${tasks.length - done === 1 ? '' : 's'} left`);
-  if (overdueCount) summary.push(`${overdueCount} need${overdueCount === 1 ? 's' : ''} attention`);
-  if (running.length) summary.push(`${running.length} timer${running.length === 1 ? '' : 's'} running`);
+  if (tasks.length && done === tasks.length) summary.push({ text: 'All tasks done', dot: 'bg-emerald-400' });
+  if (running.length) summary.push({ text: `${running.length} timer${running.length === 1 ? '' : 's'} running`, dot: 'bg-emerald-400 animate-pulse' });
 
   return (
     <div className="h-full flex flex-col">
-      <PageHeader title="Today"
-        stats={[
-          { value: tasks.length - done, label: 'tasks left' },
-          { value: overdueCount, label: 'urgent', tone: 'bad' },
-          { value: running.length, label: 'running', tone: 'good' },
-        ]}
-        onMenuToggle={onMenuToggle} onLock={onLock} />
+      <PageHeader title="Today" onMenuToggle={onMenuToggle} onLock={onLock} />
 
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-[1120px] mx-auto px-4 lg:px-6 py-6 space-y-5 reveal-stagger">
+        <div className="max-w-[1100px] mx-auto px-4 lg:px-6 py-6 space-y-5 reveal-stagger">
 
           {/* Hero: where the day stands, and the two things you do most */}
           <div className="panel relative overflow-hidden px-5 py-5 sm:px-6">
@@ -388,15 +411,33 @@ export default function DashboardView({
               style={{ background: 'radial-gradient(70% 120% at 100% 0%, rgba(79,123,255,0.07) 0%, transparent 60%)' }} />
             <div className="relative flex items-center gap-6">
               <div className="min-w-0 flex-1">
-                <p className="text-[12.5px] text-slate-500">
-                  {clock.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
-                  <span className="text-slate-700 mx-1.5">·</span>
-                  <span className="font-mono tabular-nums">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                </p>
-                <h2 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.03em] text-slate-50 mt-1">{greetingFor(clock.getHours())}.</h2>
-                <p className="text-[13.5px] text-slate-400 mt-0.5">{summary.length ? summary.join(' · ') : 'A clear day. Add a task or start a timer.'}</p>
-                <QuoteLine onOpen={() => setActiveTab('quotes')} />
-                <div className="flex flex-wrap items-center gap-2 mt-4">
+                {/* Date as a small calendar tile, greeting and live clock beside it */}
+                <div className="flex items-center gap-3.5">
+                  <div className="w-[52px] shrink-0 rounded-xl overflow-hidden border border-white/[0.1] bg-white/[0.04] text-center shadow-[0_6px_16px_-8px_rgba(0,0,0,0.7)]" aria-hidden="true">
+                    <div className="h-[17px] leading-[17px] text-[10px] font-semibold uppercase tracking-[0.08em] text-white bg-[var(--accent)]">
+                      {clock.toLocaleDateString(undefined, { month: 'short' })}
+                    </div>
+                    <div className="h-[33px] leading-[33px] text-[21px] font-semibold tabular-nums text-slate-50">{clock.getDate()}</div>
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.03em] text-slate-50 leading-tight">{greetingFor(clock.getHours())}.</h2>
+                    <p className="text-[13px] text-slate-500 mt-0.5">
+                      <span className="sr-only">{clock.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}, </span>
+                      {clock.toLocaleDateString(undefined, { weekday: 'long' })}
+                      <span className="text-slate-700 mx-1.5">·</span>
+                      <span className="text-slate-300 font-medium tabular-nums">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    </p>
+                  </div>
+                </div>
+                {summary.length > 0 && <div className="flex flex-wrap items-center gap-1.5 mt-3.5">
+                  {summary.map(x => (
+                    <span key={x.text} className="h-6 px-2 rounded-md border border-white/[0.07] bg-white/[0.03] text-[12px] text-slate-300 inline-flex items-center gap-1.5">
+                      <span className={`w-1.5 h-1.5 rounded-full ${x.dot}`} />{x.text}
+                    </span>
+                  ))}
+                </div>}
+                <QuoteLine onOpen={() => openNotes(setActiveTab, 'quotes')} />
+                <div className="flex flex-wrap items-center gap-2 mt-5">
                   {QUICK_ACTIONS.map(a => {
                     const on = quickMode === a.id;
                     return a.inline ? (
@@ -416,22 +457,55 @@ export default function DashboardView({
                 <div className="grid transition-[grid-template-rows,opacity] duration-300"
                   style={{ gridTemplateRows: quickMode ? '1fr' : '0fr', opacity: quickMode ? 1 : 0, transitionTimingFunction: 'var(--ease)' }}>
                   <div className="overflow-hidden">
-                    <form onSubmit={submitQuick} className="mt-3 flex items-center gap-2 max-w-[560px]">
-                      <div className="relative flex-1">
-                        {quickMode === 'timer'
-                          ? <Timer size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
-                          : <Plus size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />}
-                        <input ref={quickRef} value={quickText} onChange={e => setQuickText(e.target.value)} tabIndex={quickMode ? 0 : -1}
-                          onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setQuickMode(null); } }}
-                          placeholder={quickMode === 'timer' ? 'What are you working on?' : 'Add a task for today…'}
-                          className="input-premium w-full h-9 pl-9 pr-3 rounded-lg text-[13px]" />
-                      </div>
-                      <button type="submit" tabIndex={quickMode ? 0 : -1} disabled={!quickText.trim()}
-                        className="btn-primary h-9 px-3.5 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5 shrink-0 disabled:opacity-40 disabled:cursor-default">
-                        {quickMode === 'timer' ? <><Play size={12} fill="currentColor" /> Start</> : <><CornerDownLeft size={13} /> Add</>}
-                      </button>
-                      <button type="button" onClick={() => setQuickMode(null)} tabIndex={quickMode ? 0 : -1} className="icon-btn shrink-0" aria-label="Close"><X size={14} /></button>
-                    </form>
+                    {(() => {
+                      const action = QUICK_ACTIONS.find(a => a.id === quickMode);
+                      const Icon = action?.icon || Plus;
+                      const picker = quickMode === 'snippet' ? NOTE_KINDS : null;
+                                            const current = quickPick || 'snippets';
+                      const where = {
+                        card: 'Goes to Board · To do. Dates, #label and !high work too',
+                        idea: 'Saved to Ideas as New',
+                      }[quickMode];
+                      return (
+                        <form onSubmit={submitQuick}
+                          className="mt-4 max-w-[600px] rounded-xl border border-white/[0.09] bg-black/25 focus-within:border-white/[0.2] focus-within:bg-black/30 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)] transition-colors">
+                          <div className="flex items-center gap-2.5 pl-2.5 pr-1.5 pt-2.5 pb-1">
+                            <span className="w-7 h-7 rounded-lg bg-white/[0.06] border border-white/[0.06] flex items-center justify-center shrink-0">
+                              <Icon size={13} className="text-slate-300" />
+                            </span>
+                            <input ref={quickRef} value={quickText} onChange={e => setQuickText(e.target.value)} tabIndex={quickMode ? 0 : -1}
+                              onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setQuickMode(null); } }}
+                              placeholder={action?.placeholder || ''} aria-label={action ? `New ${action.label.toLowerCase()}` : undefined}
+                              className="flex-1 min-w-0 h-9 bg-transparent text-[14px] text-slate-100 placeholder:text-slate-500 outline-none" />
+                            <button type="button" onClick={() => setQuickMode(null)} tabIndex={quickMode ? 0 : -1} className="icon-btn !w-7 !h-7 shrink-0" aria-label="Close"><X size={13} /></button>
+                          </div>
+                          <div className="flex items-center gap-2 px-2.5 py-2 border-t border-white/[0.05]">
+                            {picker ? (
+                              <div className="flex flex-wrap items-center gap-1 min-w-0" role="radiogroup" aria-label="Save as">
+                                <span className="text-[11.5px] text-slate-500 mr-1">Save as</span>
+                                {picker.map(o => (
+                                  <button key={o.id} type="button" role="radio" aria-checked={current === o.id} tabIndex={quickMode ? 0 : -1}
+                                    onClick={() => { setQuickPick(o.id); quickRef.current?.focus(); }}
+                                    className={`h-6 px-2 rounded-md text-[11.5px] inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                      current === o.id ? 'bg-white/[0.1] text-slate-100' : 'text-slate-500 hover:text-slate-200 hover:bg-white/[0.04]'}`}>
+                                    {o.color && <span className="w-1.5 h-1.5 rounded-full" style={{ background: o.color }} />}{o.label}
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-[11.5px] text-slate-500 truncate min-w-0">{where}</span>
+                            )}
+                            <div className="ml-auto flex items-center gap-2 shrink-0">
+                              <span className="hidden sm:flex items-center text-[11px] text-slate-600"><span className="kbd">↵</span></span>
+                              <button type="submit" tabIndex={quickMode ? 0 : -1} disabled={!quickText.trim()}
+                                className="btn-primary h-7 px-3 rounded-md text-[12.5px] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-default">
+                                Add
+                              </button>
+                            </div>
+                          </div>
+                        </form>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -445,12 +519,6 @@ export default function DashboardView({
               <Card className="overflow-hidden">
                 <CardHeader icon={CheckSquare} title="Today's tasks" meta={tasks.length ? `${done}/${tasks.length}` : null}
                   action={<LinkButton onClick={() => setActiveTab('tasks')}>Checklist <ChevronRight size={12} /></LinkButton>} />
-                {tasks.length > 0 && (
-                  <div className="mx-4 mb-2 h-1 rounded-full bg-white/[0.05] overflow-hidden">
-                    <div className="h-full rounded-full transition-[width] duration-500"
-                      style={{ width: `${(done / tasks.length) * 100}%`, background: done === tasks.length ? 'var(--ok)' : 'rgba(255,255,255,0.5)' }} />
-                  </div>
-                )}
                 <form onSubmit={addTask} className="mx-4 mb-1 flex items-center gap-2 h-9 px-2.5 rounded-lg border border-dashed border-white/[0.1] focus-within:border-white/[0.2] focus-within:border-solid transition-colors">
                   <Plus size={14} className="text-slate-500" />
                   <input ref={taskInputRef} value={newTask} onChange={e => setNewTask(e.target.value)}
@@ -506,14 +574,6 @@ export default function DashboardView({
               <Card className="overflow-hidden">
                 <CardHeader icon={AlertCircle} title="Needs attention" meta={attention.length || null}
                   action={<LinkButton onClick={() => setActiveTab('calendar')}>Calendar <ChevronRight size={12} /></LinkButton>} />
-                {/* log extra income without leaving Today */}
-                <div className="mx-4 mb-3 rounded-xl border border-white/[0.06] bg-white/[0.015] p-3">
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-[12.5px] font-medium text-slate-300 inline-flex items-center gap-1.5"><TrendingUp size={13} className="text-emerald-400" />Log extra income</span>
-                    {extraToday > 0 && <span className="text-[12px] text-emerald-300 tabular-nums">+{fmt(extraToday)} today</span>}
-                  </div>
-                  <ExtraIncomeForm compact onSubmit={logExtra} />
-                </div>
                 {attention.length === 0 ? (
                   <p className="px-4 pb-4 text-[12.5px] text-slate-500">Nothing due — no overdue cards, close deadlines or open payments.</p>
                 ) : (
@@ -530,11 +590,11 @@ export default function DashboardView({
                             <p className="text-[11.5px] text-slate-500 truncate">{[K.label, a.sub].filter(Boolean).join(' · ')}</p>
                           </button>
                           {a.when && (
-                            <span className={`text-[11.5px] tabular-nums shrink-0 ${a.tone === 'bad' ? 'text-rose-400' : a.tone === 'warn' ? 'text-amber-400' : 'text-slate-500'}`}>{a.when}</span>
+                            <span className={`text-[11.5px] tabular-nums shrink-0 text-right ${a.tone === 'bad' ? 'text-rose-400' : a.tone === 'warn' ? 'text-amber-400' : 'text-slate-500'}`}>{a.when}</span>
                           )}
                           {a.action && (
                             <button onClick={a.action.run}
-                              className="h-7 px-2.5 rounded-md text-[12px] text-slate-300 border border-white/[0.1] hover:bg-white/[0.07] hover:text-slate-50 cursor-pointer shrink-0 transition-colors">
+                              className="h-7 w-[76px] rounded-md text-[12px] text-slate-300 border border-white/[0.1] hover:bg-white/[0.07] hover:text-slate-50 cursor-pointer shrink-0 transition-colors">
                               {a.action.label}
                             </button>
                           )}
@@ -584,7 +644,11 @@ export default function DashboardView({
                 </div>
               </Card>
 
-              <PostNotesToday setActiveTab={setActiveTab} />
+              <Card>
+                <CardHeader icon={TrendingUp} title="Extra income" meta={extraToday > 0 ? `+${fmt(extraToday)} today` : null}
+                  action={<LinkButton onClick={() => setActiveTab('money')}>Money <ChevronRight size={12} /></LinkButton>} />
+                <div className="px-4 pb-4"><ExtraIncomeForm compact onSubmit={logExtra} /></div>
+              </Card>
 
               <StreakCard version={tasksVersion} onOpen={() => setActiveTab('tasks')} />
             </div>

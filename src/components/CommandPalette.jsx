@@ -3,10 +3,10 @@ import {
   Search, CornerDownLeft, Plus, CalendarRange, Lightbulb, CheckSquare, KanbanSquare,
   ArrowRight, Play, Wallet, Square, Timer, Quote, CircleDollarSign, CalendarClock, TrendingUp, HandCoins, Bookmark,
 } from 'lucide-react';
-import { NAV } from '../nav';
+import { NAV, openNotes } from '../nav';
 import { startSession, stopAll, sessions, isRunning, durationMs, formatDuration } from '../services/focus';
 import {
-  transactions, formatMoney, ymd, categoryMeta, incomeSources, emis, investments, loans, incomeIdeas,
+  transactions, formatMoney, ymd, categoryMeta, incomeSources, emis, investments, loans, incomeIdeas, parseIncome,
 } from '../services/money';
 import { quotes as quoteStore } from '../services/quotes';
 import { snippets as snippetStore } from '../services/snippets';
@@ -46,20 +46,6 @@ function Mark({ text, q }) {
 
 const norm = v => (v || '').toString().toLowerCase();
 
-/* "500 topmate", "₹2,000 trade nifty", "1500 colab" → { amount, note, category }
-   for extra income. The kind comes from the words in the note. */
-function parseIncome(q) {
-  const m = q.trim().match(/^[₹$€£]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(.*)$/);
-  if (!m) return null;
-  const amount = parseFloat(m[1].replace(/,/g, ''));
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  const note = m[2].trim();
-  const n = note.toLowerCase();
-  const category = /\btrad(e|ing)\b|quotex|nifty|options|stock|crypto/.test(n) ? 'trade'
-    : /topmate|mentor|session|call/.test(n) ? 'topmate'
-    : /colab|collab|brand|sponsor/.test(n) ? 'colab' : 'other-in';
-  return { amount, note, category };
-}
 
 export default function CommandPalette({
   open,
@@ -163,9 +149,9 @@ export default function CommandPalette({
       ...loanList.filter(x => hit(x.person, x.note)).map(x => ({ kind: 'loan', id: 'loan-' + x.id, title: x.person, sub: formatMoney(x.amount), tab: 'money', moneyTab: 'lending', meta: x.direction })),
     ]);
     group('Quotes', quoteList.filter(x => hit(x.text, x.author))
-      .map(x => ({ kind: 'quote', id: 'q-' + x.id, title: x.text, tab: 'quotes', meta: x.author })));
+      .map(x => ({ kind: 'quote', id: 'q-' + x.id, title: x.text, notesTab: 'quotes', meta: x.author })));
     group('Snippets', snippetList.filter(x => hit(x.text, x.source))
-      .map(x => ({ kind: 'snippet', id: 'sn-' + x.id, title: x.text, tab: 'snippets' })));
+      .map(x => ({ kind: 'snippet', id: 'sn-' + x.id, title: x.text, notesTab: 'snippets' })));
     for (const s of NAV) {
       if (hit(s.label)) out.push({ kind: 'section', id: 'sec-' + s.id, title: s.label, tab: s.id, group: 'Navigate' });
     }
@@ -227,6 +213,7 @@ export default function CommandPalette({
           window.dispatchEvent(new CustomEvent('anonvault:money-tab', { detail: item.moneyTab }));
           break;
         }
+        if (item.notesTab) { openNotes(setActiveTab, item.notesTab); break; }
         if (item.ideasTab) {
           setActiveTab('ideas');
           window.dispatchEvent(new CustomEvent('anonvault:ideas-tab', { detail: item.ideasTab }));
