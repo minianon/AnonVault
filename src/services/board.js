@@ -37,6 +37,14 @@ function topRank(status) {
   return inCol.length ? Math.min(...inCol.map(i => i.rank ?? 0)) - 1 : 0;
 }
 
+/** Idea/project links and images ({url,...} or plain strings) in the board's shape. */
+export const toCardLinks = links => (links || [])
+  .map(l => (typeof l === 'string' ? { url: l, label: '' } : { url: l?.url, label: l?.label || '' }))
+  .filter(l => l.url);
+export const toCardImages = images => (images || [])
+  .map(im => (typeof im === 'string' ? im : im?.url))
+  .filter(Boolean);
+
 export function addItem({ title, status = 'todo', ...rest }) {
   const clean = (title || '').trim();
   if (!clean) return null;

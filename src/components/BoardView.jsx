@@ -4,7 +4,7 @@ import {
   KanbanSquare, Link2, Image as ImageIcon, Play, Square, Timer, X, Loader2, Sparkles, Flag, Tag, Maximize2, ListPlus,
 } from 'lucide-react';
 import { addToChecklist } from '../utils/jump';
-import { board, COLUMNS, PRIORITIES, addItem, moveItem, dueInfo } from '../services/board';
+import { board, COLUMNS, PRIORITIES, addItem, moveItem, dueInfo, toCardLinks, toCardImages } from '../services/board';
 import { sessions, startSession, stopSession, boardTime, formatDuration, useNow } from '../services/focus';
 import { parseCapture, formatWhen } from '../services/nlp';
 import { uploadImage } from '../services/images';
@@ -498,8 +498,7 @@ export default function BoardView({ onLock, onMenuToggle, showToast, legacyProje
       addItem({
         title: p.title, description: p.content || '', status: map[p.status] || 'todo',
         label: 'Project', promoted_from: 'project:' + p.id,
-        links: (p.links || []).map(l => (typeof l === 'string' ? { url: l, label: '' } : { url: l.url, label: l.label || '' })).filter(l => l.url),
-        images: (p.images || []).map(im => (typeof im === 'string' ? im : im?.url)).filter(Boolean),
+        links: toCardLinks(p.links), images: toCardImages(p.images),
       });
     }
     showToast?.('success', 'Imported', `${toImport.length} project${toImport.length === 1 ? '' : 's'} added to the board`);
