@@ -252,10 +252,10 @@ export function PageHeader({ title, subtitle, stats, onMenuToggle, onLock, actio
     section answers by opening or focusing its own add form. */
 export function NewButton({ label, onClick }) {
   return (
-    <button type="button" title={`New ${label}`}
+    <button type="button" title={`New ${label}`} aria-label={`New ${label}`}
       onClick={onClick || (() => window.dispatchEvent(new CustomEvent('anonvault:new')))}
-      className="btn-primary h-8 px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5 shrink-0">
-      <Plus size={14} /><span className="hidden sm:inline">New {label}</span><span className="sm:hidden">New</span>
+      className="btn-primary h-8 w-8 sm:w-auto sm:px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0">
+      <Plus size={14} /><span className="hidden sm:inline">New {label}</span>
     </button>
   );
 }
@@ -346,7 +346,7 @@ export function Segmented({ value, onChange, options, size = 'md' }) {
         const active = o.value === value;
         return (
           <button key={o.value} type="button" onClick={() => onChange(o.value)}
-            className={`${h} px-3 rounded-md font-medium transition-colors cursor-pointer ${
+            className={`${h} px-2 sm:px-3 whitespace-nowrap rounded-md font-medium transition-colors cursor-pointer ${
               active ? 'bg-white/[0.09] text-slate-100 shadow-[0_1px_2px_rgba(0,0,0,0.4)]' : 'text-slate-500 hover:text-slate-200'
             }`}>
             {o.label}

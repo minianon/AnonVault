@@ -10,7 +10,7 @@ import {
   durationMs, overlapMs, dayBounds, totalForDay, dailyTotals, breakdown,
   formatDuration, useNow, recentLabels, plannedEnd, logSession, useFocusGoal, setFocusGoal,
 } from '../services/focus';
-import { PageHeader, Card, CardHeader, Stat, Empty, Bars, Segmented, Progress, Modal, Field, Combo, Select, inputCls, NewButton } from './ui';
+import { PageHeader, Card, CardHeader, Stat, Empty, Bars, Segmented, Progress, Modal, Field, Combo, Select, inputCls } from './ui';
 
 const timeFmt = { hour: '2-digit', minute: '2-digit' };
 
@@ -133,7 +133,6 @@ export default function FocusView({ onLock, onMenuToggle, showToast, projectIdea
               <Square size={12} /> Stop all
             </button>
           )}
-          <NewButton label="timer" />
         </>} />
 
       <div className="flex-1 overflow-y-auto">

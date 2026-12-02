@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import SnippetsView from './SnippetsView';
 import QuotesView from './QuotesView';
 import PostsView from './PostsView';
-import { Segmented, NewButton } from './ui';
+import { Segmented } from './ui';
 import { NOTES_TABS, NOTES_TAB_KEY } from '../nav';
 import { postNotes, isUsed } from '../services/postNotes';
 
@@ -38,7 +38,7 @@ export default function NotesSection(props) {
     const View = VIEWS[t];
     return (
       <div key={t} className={tab === t ? 'h-full' : 'hidden'}>
-        <View {...props} headerExtra={tabs} headerAction={<NewButton label={{ snippets: 'snippet', quotes: 'quote', posts: 'post' }[t]} />} />
+        <View {...props} headerExtra={tabs} />
       </div>
     );
   });

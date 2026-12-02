@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { pendingBySection } from '../services/syncStatus';
+import { getSupabaseClient } from '../services/supabase';
 
 export default function SyncBar({ onRetry }) {
   const [stuck, setStuck] = useState({});
@@ -27,7 +28,7 @@ export default function SyncBar({ onRetry }) {
   }, []);
 
   const total = Object.values(stuck).reduce((a, b) => a + b, 0);
-  if (!total) return null;
+  if (!total || !getSupabaseClient()) return null;
   const detail = Object.entries(stuck).map(([k, v]) => `${k} ${v}`).join(' · ');
   const retry = async () => {
     setBusy(true);

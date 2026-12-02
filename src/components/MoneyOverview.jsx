@@ -54,7 +54,7 @@ export function ExtraIncomeForm({ initial, onSubmit, submitLabel = 'Add', amount
         <input ref={amountRef} value={amount} onChange={e => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))}
           inputMode="decimal" placeholder="Amount" aria-label="Amount"
           className={`${inputCls} ${compact ? '!w-28 shrink-0' : 'sm:!w-36'} font-medium tabular-nums ${shake ? 'animate-shake' : ''}`} />
-        <input value={note} placeholder={compact ? 'Note (optional)' : 'Note (e.g. Quotex, mentoring call)'}
+        <input value={note} placeholder="Note (optional)"
           onChange={e => { setNote(e.target.value); const k = kindFromNote(e.target.value); if (k) setCategory(k); }}
           className={`${inputCls} flex-1 min-w-[120px]`} aria-label="Note" />
         <div className="flex gap-2">
