@@ -415,13 +415,25 @@ export default function DashboardView({
               style={{ background: 'radial-gradient(70% 120% at 100% 0%, rgba(79,123,255,0.07) 0%, transparent 60%)' }} />
             <div className="relative flex items-center gap-6">
               <div className="min-w-0 flex-1">
-                <p className="text-[12.5px] text-slate-500">
-                  {clock.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
-                  <span className="text-slate-700 mx-1.5">·</span>
-                  <span className="font-mono tabular-nums">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                </p>
-                <h2 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.03em] text-slate-50 mt-1 leading-tight">{greetingFor(clock.getHours())}.</h2>
-                <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                {/* Date as a small calendar tile, greeting and live clock beside it */}
+                <div className="flex items-center gap-3.5">
+                  <div className="w-[52px] shrink-0 rounded-xl overflow-hidden border border-white/[0.1] bg-white/[0.04] text-center shadow-[0_6px_16px_-8px_rgba(0,0,0,0.7)]" aria-hidden="true">
+                    <div className="h-[17px] leading-[17px] text-[10px] font-semibold uppercase tracking-[0.08em] text-white bg-[var(--accent)]">
+                      {clock.toLocaleDateString(undefined, { month: 'short' })}
+                    </div>
+                    <div className="h-[33px] leading-[33px] text-[21px] font-semibold tabular-nums text-slate-50">{clock.getDate()}</div>
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.03em] text-slate-50 leading-tight">{greetingFor(clock.getHours())}.</h2>
+                    <p className="text-[13px] text-slate-500 mt-0.5">
+                      <span className="sr-only">{clock.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}, </span>
+                      {clock.toLocaleDateString(undefined, { weekday: 'long' })}
+                      <span className="text-slate-700 mx-1.5">·</span>
+                      <span className="text-slate-300 font-medium tabular-nums">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 mt-3.5">
                   {summary.map(x => (
                     <span key={x.text} className="h-6 px-2 rounded-md border border-white/[0.07] bg-white/[0.03] text-[12px] text-slate-300 inline-flex items-center gap-1.5">
                       <span className={`w-1.5 h-1.5 rounded-full ${x.dot}`} />{x.text}
