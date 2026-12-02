@@ -19,7 +19,7 @@ import {
 } from './services/supabase';
 import { getTasksForDateSync, loadAllTasks, addTask } from './services/tasks';
 import { syncNotes } from './services/journal';
-import { transactions as moneyStore, incomeSources, investments, loans, incomeIdeas, emis, summarizeMonth, monthKey, formatMoney, applyIncomeRules } from './services/money';
+import { transactions as moneyStore, incomeSources, investments, loans, incomeIdeas, emis, applyIncomeRules } from './services/money';
 import { companies } from './services/work';
 import { board, addItem as addBoardItem, toCardLinks, toCardImages } from './services/board';
 import { ideas as ideaStore, stepsIn } from './services/ideas';
@@ -147,152 +147,6 @@ class ErrorBoundary extends React.Component {
   }
 }
 
-/* ── access-granted briefing ────────────────────────────────────────
-   Read straight from the localStorage caches, because the overlay runs
-   before loadData() has fetched anything. Hackathons have no service-level
-   cache of their own, so loadData writes APPS_CACHE_KEY for the next unlock
-   to read; the very first unlock on a device shows 0 there.            */
-const APPS_CACHE_KEY = 'anonvault_applications_cache';
-const CONCEPTS_CACHE_KEY = 'anonvault_concepts_cache';
-
-function computeBriefing() {
-  const out = { tasksLeft: 0, doneToday: 0, totalToday: 0, dueThisWeek: 0, earnedMonth: 0 };
-
-  try {
-    const stats = computeTaskStats();
-    out.tasksLeft = stats.pending;
-    out.doneToday = stats.completed;
-    out.totalToday = stats.total;
-  } catch { /* leave at 0 */ }
-
-  try {
-    const raw = localStorage.getItem(APPS_CACHE_KEY);
-    const apps = raw ? JSON.parse(raw) : [];
-    const now = Date.now();
-    const weekOut = now + 7 * 86400000;
-    out.dueThisWeek = apps.filter(a => {
-      if (!a || !a.deadline || a.status === 'rejected') return false;
-      const t = new Date(a.deadline).getTime();
-      return t >= now && t <= weekOut;
-    }).length;
-  } catch { /* leave at 0 */ }
-
-  try {
-    // Everything that came in this month: income sources + extra income.
-    out.earnedMonth = summarizeMonth(moneyStore.getAll(), monthKey()).income;
-  } catch { /* leave at 0 */ }
-
-  return out;
-}
-
-/* Counts run up to their value rather than snapping. */
-function useCountUp(target, duration, delay) {
-  const [value, setValue] = useState(0);
-  useEffect(() => {
-    let raf = null;
-    let start = null;
-    const tick = ts => {
-      if (start === null) start = ts;
-      const progress = Math.min(1, (ts - start) / duration);
-      setValue(target * (1 - Math.pow(1 - progress, 3)));
-      if (progress < 1) raf = requestAnimationFrame(tick);
-    };
-    const t = setTimeout(() => { raf = requestAnimationFrame(tick); }, delay);
-    return () => {
-      clearTimeout(t);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [target, duration, delay]);
-  return value;
-}
-
-function BriefingTile({ value, format = v => Math.round(v), label, delay, onJump }) {
-  const shown = useCountUp(value, 900, delay);
-  return (
-    <button type="button" onClick={e => { e.stopPropagation(); onJump(); }}
-      className="group flex-1 min-w-0 px-4 py-3 text-left rounded-lg hover:bg-white/[0.04] transition-colors cursor-pointer fade-up"
-      style={{ animationDelay: delay + 'ms' }}>
-      <span className="block text-[22px] font-semibold tracking-[-0.02em] tabular-nums text-slate-100">{format(shown)}</span>
-      <span className="block text-[12px] text-slate-500 group-hover:text-slate-300 transition-colors mt-0.5">{label}</span>
-    </button>
-  );
-}
-
-/* ================= access-granted overlay ================= */
-function AccessGranted({ onComplete }) {
-  const [leaving, setLeaving] = useState(false);
-  const [brief] = useState(computeBriefing);
-  const [session] = useState(() => {
-    const now = new Date();
-    const h = now.getHours();
-    return {
-      greeting: h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Good night',
-      day: now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }),
-    };
-  });
-
-  const summary =
-    brief.dueThisWeek > 0
-      ? `${brief.dueThisWeek} deadline${brief.dueThisWeek > 1 ? 's' : ''} this week.`
-      : brief.tasksLeft > 0
-        ? `${brief.tasksLeft} task${brief.tasksLeft > 1 ? 's' : ''} left today.`
-        : 'Nothing pressing. A clean slate.';
-
-  const exitedRef = useRef(false);
-  const timersRef = useRef([]);
-  const onCompleteRef = useRef(onComplete);
-  useEffect(() => { onCompleteRef.current = onComplete; });
-
-  const finish = useCallback(targetTab => {
-    if (exitedRef.current) return;
-    exitedRef.current = true;
-    timersRef.current.forEach(clearTimeout);
-    setLeaving(true);
-    timersRef.current = [setTimeout(() => onCompleteRef.current(targetTab), 180)];
-  }, []);
-
-  useEffect(() => {
-    timersRef.current = [setTimeout(() => finish(), 1700)];
-    const onKey = () => finish();
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      timersRef.current.forEach(clearTimeout);
-    };
-  }, [finish]);
-
-  const money = v => formatMoney(v, undefined, { compact: v >= 100000 });
-
-  return (
-    <div onClick={() => finish()}
-      className="lock-bg absolute inset-0 z-[60] flex items-center justify-center cursor-pointer px-6"
-      style={{ opacity: leaving ? 0 : 1, transition: 'opacity 0.18s ease-out', animation: 'fadeIn 0.25s ease-out both' }}>
-      <div className="lock-grid" />
-      <div className="relative w-full max-w-[440px]"
-        style={{ transform: leaving ? 'translateY(-6px) scale(0.99)' : 'none', transition: 'transform 0.2s var(--ease)' }}>
-        <p className="text-[13px] text-slate-500 fade-up">{session.day}</p>
-        <h2 className="text-[28px] sm:text-[32px] font-semibold tracking-[-0.03em] text-slate-50 mt-1 fade-up" style={{ animationDelay: '40ms' }}>
-          {session.greeting}.
-        </h2>
-        <p className="text-[15px] text-slate-400 mt-1 fade-up" style={{ animationDelay: '80ms' }}>{summary}</p>
-
-        <div className="panel mt-7 p-1 flex divide-x divide-white/[0.06]">
-          <BriefingTile value={brief.tasksLeft} label="Tasks left" delay={140} onJump={() => finish('tasks')} />
-          <BriefingTile value={brief.dueThisWeek} label="Deadlines · 7d" delay={190} onJump={() => finish('timeline')} />
-          <BriefingTile value={brief.earnedMonth} format={money} label="Earned this month" delay={240} onJump={() => finish('money')} />
-        </div>
-
-        <div className="mt-6 h-px bg-white/[0.06] overflow-hidden rounded-full">
-          <div className="h-full bg-slate-300 origin-left"
-            style={{ animation: 'progressFill 1.5s cubic-bezier(0.65,0,0.35,1) 0.15s both' }} />
-        </div>
-        <p className="text-[12px] text-slate-600 mt-3">Press any key to skip</p>
-      </div>
-      <style>{'@keyframes progressFill { from { transform: scaleX(0); } to { transform: scaleX(1); } }'}</style>
-    </div>
-  );
-}
-
 /* ================= lock screen ================= */
 const KEYS = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ']];
 
@@ -313,6 +167,16 @@ function LockScreen({ onAuthorize }) {
       return all[(d.getFullYear() * 372 + d.getMonth() * 31 + d.getDate()) % all.length];
     } catch { return null; }
   });
+
+  // Let the lock turn green and open for a beat, then hand over: the app
+  // blurs the lock away and staggers Today in (handleUnlockComplete).
+  const onAuthorizeRef = useRef(onAuthorize);
+  useEffect(() => { onAuthorizeRef.current = onAuthorize; });
+  useEffect(() => {
+    if (!unlocking) return undefined;
+    const t = setTimeout(() => onAuthorizeRef.current(), 420);
+    return () => clearTimeout(t);
+  }, [unlocking]);
 
   const correctPin = import.meta.env.VITE_APP_PIN;
   const pinLength = correctPin ? String(correctPin).length : 4;
@@ -498,7 +362,6 @@ function LockScreen({ onAuthorize }) {
         )}
       </div>
 
-      {unlocking && <AccessGranted onComplete={onAuthorize} />}
     </div>
   );
 }
@@ -556,10 +419,7 @@ function AppInner() {
     setShowLockScreen(true);
   };
 
-  const handleUnlockComplete = targetTab => {
-    // A briefing tile can hand us the tab it described, so the unlock lands
-    // where the user was actually headed instead of always on the dashboard.
-    if (targetTab) setActiveTab(targetTab);
+  const handleUnlockComplete = () => {
     setIsAuthorized(true);
     setLockFadeOut(true);
     setRevealing(true);
@@ -605,24 +465,11 @@ function AppInner() {
 
       setApplications(appsData);
 
-      // Cache just what the unlock briefing needs — it runs before this
-      // fetch has had a chance to happen.
-      try {
-        localStorage.setItem(APPS_CACHE_KEY, JSON.stringify(
-          (appsData || []).map(a => ({ deadline: a.deadline, status: a.status }))
-        ));
-      } catch (err) {
-        console.warn('Could not cache applications for the unlock briefing:', err);
-      }
-
       // Fetch project ideas from Supabase with localStorage fallback
       try {
         const pIdeas = await fetchProjectIdeas();
         setProjectIdeas(pIdeas);
         setProjectIdeasCount(pIdeas.length);
-        try {
-          localStorage.setItem(CONCEPTS_CACHE_KEY, String(pIdeas.length));
-        } catch { /* briefing tile just stays at its last value */ }
       } catch (err) {
         console.warn('Error fetching project ideas from Supabase, falling back to LocalStorage:', err);
         let stored = [];
