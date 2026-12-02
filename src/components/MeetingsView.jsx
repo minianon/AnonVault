@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Video, Plus, Search, Repeat2, Pencil, Trash2, CalendarX2, ChevronDown, CalendarClock, Clock, CalendarPlus,
 } from 'lucide-react';
-import { PageHeader, Card, CardHeader, Empty } from './ui';
+import { PageHeader, Card, CardHeader, Empty, NewButton } from './ui';
 import { useNow } from '../services/focus';
 import {
   meetings as meetingStore, meetingsOn, nextDate, occurrencesBetween, timeRange, repeatLabel, timing, linkHref, formatTime,
@@ -380,14 +380,11 @@ export default function MeetingsView({ onLock, onMenuToggle, showToast, title = 
                 className="input-premium w-full h-8 pl-8 pr-3 rounded-lg text-[13px]" />
             </div>
           )}
-          <button onClick={() => newOn(today)}
-            className="btn-primary h-8 px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5">
-            <Plus size={14} /><span className="hidden sm:inline">New meeting</span>
-          </button>
+          <NewButton label="meeting" onClick={() => newOn(today)} />
         </>} />
 
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-[1100px] mx-auto px-3 sm:px-4 lg:px-6 py-5 space-y-5">
+        <div className="max-w-[1100px] mx-auto px-4 lg:px-6 py-6 space-y-5">
           {viewSwitch && <div className="sm:hidden">{viewSwitch}</div>}
           {all.length === 0 ? (
             <Card>

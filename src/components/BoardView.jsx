@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Plus, Search, Calendar, Trash2, ChevronLeft, ChevronRight, Check, AlignLeft, Download, Lightbulb,
+  Search, Calendar, Trash2, ChevronLeft, ChevronRight, Check, AlignLeft, Download, Lightbulb,
   KanbanSquare, Link2, Image as ImageIcon, Play, Square, Timer, X, Loader2, Sparkles, Flag, Tag, Maximize2, ListPlus,
 } from 'lucide-react';
 import { addToChecklist } from '../utils/jump';
@@ -8,7 +8,7 @@ import { board, COLUMNS, PRIORITIES, addItem, moveItem, dueInfo, toCardLinks, to
 import { sessions, startSession, stopSession, boardTime, formatDuration, useNow } from '../services/focus';
 import { parseCapture, formatWhen } from '../services/nlp';
 import { uploadImage } from '../services/images';
-import { PageHeader, Modal, Select, Combo, Empty } from './ui';
+import { PageHeader, Modal, Select, Combo, Empty, NewButton } from './ui';
 import { EditorLayout, PropRow, TitleInput, DescriptionInput, DueField, LinksEditor, ImagesEditor } from './editor';
 import { useImageUpload } from '../utils/useImageUpload';
 import { withProtocol, hostOf } from '../utils/links';
@@ -522,13 +522,11 @@ export default function BoardView({ onLock, onMenuToggle, showToast, legacyProje
         ]}
         onMenuToggle={onMenuToggle} onLock={onLock}
         actions={
-          <button onClick={() => setCreating({ id: 'new', status: 'todo', label: labelFilter || '' })} className="btn-primary h-8 px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5">
-            <Plus size={14} /><span className="hidden sm:inline">New card</span>
-          </button>
+          <NewButton label="card" onClick={() => setCreating({ id: 'new', status: 'todo', label: labelFilter || '' })} />
         } />
 
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-[1200px] mx-auto px-4 lg:px-6 py-5 space-y-4">
+        <div className="max-w-[1200px] mx-auto px-4 lg:px-6 py-6 space-y-5">
           <BoardComposer inputRef={composerRef} labels={labels} defaultLabel={labelFilter} showToast={showToast}
             onExpand={draft => setCreating({ id: 'new', ...draft })} />
 

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, ChevronRight, CalendarRange, KanbanSquare, CheckSquare, Lightbulb,
-  Plus, Check, Timer, Video, ExternalLink, Repeat2, ChevronDown,
+  Plus, Check, Timer, Video, ExternalLink, Repeat2, ChevronDown, Wallet,
 } from 'lucide-react';
 import { board, addItem, moveItem, dueInfo } from '../services/board';
-import { monthLabel, shiftMonth } from '../services/money';
+import { monthLabel, shiftMonth, emis as emiStore, loans as loanStore, incomeSources as sourceStore, transactions as txStore, moneyDueBetween } from '../services/money';
 import { ideas as ideaStore } from '../services/ideas';
 import { usePref } from '../services/prefs';
 import { sessions, totalForDay, formatDuration, useFocusGoal } from '../services/focus';
@@ -19,14 +19,16 @@ import TimeGrid from './TimeGrid';
 const VIEW_OPTIONS = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }];
 
 /* What the Calendar shows: everything with a date to act on — meetings,
-   the checklist, Board cards, hackathon deadlines and ideas with a
-   deadline. Money (EMIs, income) lives in Money. */
+   the checklist, Board cards, hackathon deadlines, ideas with a deadline,
+   and money on a date (expected income, EMI instalments, lending due
+   dates). Day-to-day spending stays in Money. */
 const KINDS = {
   meeting:   { label: 'Meetings',   color: '#c49cff', icon: Video },
   task:      { label: 'Checklist',  color: '#a1a1aa', icon: CheckSquare },
   card:      { label: 'Board',      color: '#6c96ff', icon: KanbanSquare },
   hackathon: { label: 'Hackathons', color: '#f0b445', icon: CalendarRange },
   idea:      { label: 'Ideas',      color: '#f7cf7b', icon: Lightbulb },
+  money:     { label: 'Money',      color: '#4fd1a0', icon: Wallet },
 };
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -133,6 +135,10 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
   const [archivedIdeas] = usePref('anonvault_ideas_archived', []);
   const focusList = sessions.useAll();
   const meetingList = meetingStore.useAll();
+  const emiList = emiStore.useAll();
+  const loanList = loanStore.useAll();
+  const sourceList = sourceStore.useAll();
+  const txList = txStore.useAll();
 
   const days = useMemo(() => (view === 'week'
     ? Array.from({ length: 7 }, (_, i) => addDays(new Date(weekStart + 'T00:00:00'), i))
@@ -175,6 +181,7 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
       if (!i.due_date || archived.has(i.id)) continue;
       push(i.due_date, { kind: 'idea', id: i.id, title: i.title, sub: i.status === 'ready' ? 'Ready to build' : i.status === 'exploring' ? 'Exploring' : 'Idea', overdue: i.due_date < today });
     }
+    for (const m of moneyDueBetween(emiList, loanList, rangeFrom, rangeTo, new Date(), sourceList, txList)) push(m.date, { kind: 'money', ...m });
     // The whole checklist: one-off tasks on their date, repeating ones on
     // every day they're due, each with that day's done state.
     for (const d of days) {
@@ -189,7 +196,7 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
     return map;
     // tasksVersion re-reads the checklist cache after edits elsewhere
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [applications, cards, ideaList, archivedIdeas, meetingList, days, rangeFrom, rangeTo, tasksVersion, today]);
+  }, [applications, cards, ideaList, archivedIdeas, meetingList, emiList, loanList, sourceList, txList, days, rangeFrom, rangeTo, tasksVersion, today]);
 
   const visible = date => (byDate.get(date) || [])
     .filter(e => !hidden.has(e.kind))
@@ -310,6 +317,7 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
     else if (ev.kind === 'hackathon') onSelectHackathon?.(ev.id);
     else if (ev.kind === 'idea') { if (onOpenIdea) onOpenIdea(ev.id); else setActiveTab('ideas'); }
     else if (ev.kind === 'task') { if (onOpenChecklistDate) onOpenChecklistDate(ev.date); else setActiveTab('tasks'); }
+    else if (ev.kind === 'money') { setActiveTab('money'); window.dispatchEvent(new CustomEvent('anonvault:money-tab', { detail: ev.moneyTab })); }
   };
 
   /** Tick a checklist task for that day, right here. Not for days still to come. */
@@ -592,7 +600,7 @@ export default function CalendarView({ applications = [], tasksVersion, setActiv
               </form>
 
               {dayEvents.length === 0 ? (
-                <Empty icon={CalendarRange} title="Nothing on this day" body="Meetings, your checklist, Board cards with a due date, hackathon deadlines and ideas with a deadline all show up here." />
+                <Empty icon={CalendarRange} title="Nothing on this day" body="Meetings, your checklist, Board cards with a due date, hackathon and idea deadlines, EMIs, lending and expected income all show up here." />
               ) : dayOthers.length > 0 && (
                 <ul className="p-2">
                   {dayOthers.map(ev => {

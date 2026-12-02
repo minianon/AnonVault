@@ -10,7 +10,7 @@ import { formatDate, getStatusStyles, sortApplicationsByDeadline, groupApplicati
 import { getHackathonProgress } from '../services/tasks';
 import { useShortcutHooks } from '../utils/useShortcutHooks';
 import { ymdLocal, hostOf } from '../utils/links';
-import { PageHeader, Empty, Progress, Select, Combo, Modal } from './ui';
+import { PageHeader, Empty, Progress, Select, Combo, Modal, NewButton } from './ui';
 import TimerButton from './TimerButton';
 import { EditorLayout, PropRow, TitleInput, DescriptionInput, DueField, LinksEditor, SectionTitle, ComposerShell } from './editor';
 import { parseCapture, formatWhen } from '../services/nlp';
@@ -463,11 +463,7 @@ export default function TimelineView({
         onMenuToggle={onMenuToggle}
         onLock={onLock}
         actions={
-          <button onClick={handleOpenAdd} className={ctaCls}>
-            <Plus size={14} />
-            <span className="hidden sm:inline">New hackathon</span>
-            <span className="sm:hidden">New</span>
-          </button>
+          <NewButton label="hackathon" onClick={handleOpenAdd} />
         }
       />
 

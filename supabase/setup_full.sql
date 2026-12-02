@@ -419,6 +419,10 @@ NOTIFY pgrst, 'reload schema';
 -- Done. Unlock the app and your local Money / Focus / Board / Quotes data
 -- will sync up on the next unlock.
 
+-- Income: when it arrives (see migrations/011_money_dates.sql)
+ALTER TABLE public.income_sources ADD COLUMN IF NOT EXISTS pay_day INTEGER;
+ALTER TABLE public.income_sources ADD COLUMN IF NOT EXISTS pay_date TEXT;
+
 -- ════════════════════════════════════════════════════════════════════
 -- 6. OWNER ONLY — must stay last: it re-locks what the sections above open.
 --    Read the steps at the top of migrations/010_owner_only.sql first.

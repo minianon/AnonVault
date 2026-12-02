@@ -10,7 +10,7 @@ import {
   durationMs, overlapMs, dayBounds, totalForDay, dailyTotals, breakdown,
   formatDuration, useNow, recentLabels, plannedEnd, logSession, useFocusGoal, setFocusGoal,
 } from '../services/focus';
-import { PageHeader, Card, CardHeader, Stat, Empty, Bars, Segmented, Progress, Modal, Field, Combo, Select, inputCls } from './ui';
+import { PageHeader, Card, CardHeader, Stat, Empty, Bars, Segmented, Progress, Modal, Field, Combo, Select, inputCls, NewButton } from './ui';
 
 const timeFmt = { hour: '2-digit', minute: '2-digit' };
 
@@ -127,11 +127,14 @@ export default function FocusView({ onLock, onMenuToggle, showToast, projectIdea
           { value: formatDuration(weekMs), label: 'this week', always: true },
         ]}
         onMenuToggle={onMenuToggle} onLock={onLock}
-        actions={running.length > 1 && (
-          <button onClick={stopAll} className="btn-ghost h-8 px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5">
-            <Square size={12} /> Stop all
-          </button>
-        )} />
+        actions={<>
+          {running.length > 1 && (
+            <button onClick={stopAll} className="btn-ghost h-8 px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5">
+              <Square size={12} /> Stop all
+            </button>
+          )}
+          <NewButton label="timer" />
+        </>} />
 
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-[1100px] mx-auto px-4 lg:px-6 py-6 space-y-5 reveal-stagger">

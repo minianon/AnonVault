@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Check, ChevronRight, Plus, Repeat2, Play, Square, CalendarClock, CalendarRange, KanbanSquare, TrendingUp, CircleDollarSign,
-  CheckSquare, Timer, X, CornerDownLeft, AlertCircle, Zap,
+  CheckSquare, Timer, X, CornerDownLeft, AlertCircle, Zap, Lightbulb, Bookmark, Video,
 } from 'lucide-react';
 import {
   getTasksForDate, getTasksForDateSync, toggleTaskCompletion, toggleSubtaskCompletion,
@@ -15,7 +15,10 @@ import {
   emis, emiStats, incomeSources, receivedFrom, payEmi, receiveIncome, monthLabel,
   isExtraIncome, categoryMeta,
 } from '../services/money';
-import { board, dueInfo, moveItem } from '../services/board';
+import { board, dueInfo, moveItem, addItem } from '../services/board';
+import { addIdea } from '../services/ideas';
+import { addSnippet, fromShare } from '../services/snippets';
+import { parseCapture } from '../services/nlp';
 import { quotes, dayOffset } from '../services/quotes';
 import { PageHeader, Card, CardHeader, LinkButton, Empty, StreakIcon } from './ui';
 import MeetingsToday from './MeetingsToday';
@@ -23,11 +26,16 @@ import PostNotesToday from './PostNotesToday';
 import { openNotes } from '../nav';
 import { ExtraIncomeForm } from './MoneyOverview';
 
+/* Add to any section without leaving Today. `inline` ones open the one-line
+   box below; the rest need a full form, so they open their section's. */
 const QUICK_ACTIONS = [
-  { id: 'task', label: 'Task', icon: Plus, inline: true },
-  { id: 'timer', label: 'Timer', icon: Play, inline: true },
+  { id: 'task', label: 'Task', icon: Plus, inline: true, placeholder: 'Add a task for today…' },
+  { id: 'timer', label: 'Timer', icon: Play, inline: true, placeholder: 'What are you working on?' },
+  { id: 'card', label: 'Card', icon: KanbanSquare, inline: true, placeholder: 'New card, e.g. call bank tomorrow 5pm #personal !high' },
+  { id: 'idea', label: 'Idea', icon: Lightbulb, inline: true, placeholder: 'An idea, in a few words…' },
+  { id: 'snippet', label: 'Snippet', icon: Bookmark, inline: true, placeholder: 'Paste text or a link to keep…' },
+  { id: 'meetings', label: 'Meeting', icon: Video, section: 'Meetings' },
   { id: 'income', label: 'Income', icon: TrendingUp, section: 'Money' },
-  { id: 'board', label: 'Card', icon: KanbanSquare, section: 'Board' },
 ];
 
 /* Tasks done today as a ring. Fills smoothly when you tick things off. */
@@ -332,7 +340,7 @@ export default function DashboardView({
   const overdueCount = attention.filter(a => a.tone === 'bad').length;
 
   /* ── hero ── */
-  const [quickMode, setQuickMode] = useState(null); // null | 'task' | 'timer'
+  const [quickMode, setQuickMode] = useState(null); // null | an inline QUICK_ACTIONS id
   const [quickText, setQuickText] = useState('');
   const quickRef = useRef(null);
   const go = (tab, moneyTab) => {
@@ -341,7 +349,7 @@ export default function DashboardView({
     setTimeout(() => window.dispatchEvent(new CustomEvent('anonvault:new')), 80);
   };
   const quick = id => {
-    if (id === 'task' || id === 'timer') {
+    if (QUICK_ACTIONS.find(a => a.id === id)?.inline) {
       setQuickMode(m => (m === id ? null : id));
       setQuickText('');
       setTimeout(() => quickRef.current?.focus(), 30);
@@ -357,10 +365,28 @@ export default function DashboardView({
       await onQuickAddTask?.(text);
       setTasks(getTasksForDateSync(todayStr));
       quickRef.current?.focus();
-    } else if (startSession({ label: text })) {
-      showToast?.('success', 'Timer started', text);
-      setQuickText('');
-      setQuickMode(null);
+    } else if (quickMode === 'timer') {
+      if (startSession({ label: text })) {
+        showToast?.('success', 'Timer started', text);
+        setQuickText('');
+        setQuickMode(null);
+      }
+    } else {
+      // Card, idea or snippet: saved where it belongs, box stays open for the next one.
+      let saved = null;
+      if (quickMode === 'card') {
+        const p = parseCapture(text);
+        saved = addItem({ title: p.title, label: p.label || '', priority: p.priority || 'medium', due_date: p.date, due_time: p.time });
+      } else if (quickMode === 'idea') saved = addIdea({ title: text });
+      else if (quickMode === 'snippet') saved = addSnippet(fromShare({ text }));
+      if (saved) {
+        const where = { card: ['Card added to Board', 'board'], idea: ['Idea saved', 'ideas'], snippet: ['Saved to Snippets', null] }[quickMode];
+        showToast?.('success', where[0], saved.title || saved.text, 4000, {
+          label: 'Open', onClick: () => (where[1] ? setActiveTab(where[1]) : openNotes(setActiveTab, 'snippets')),
+        });
+        setQuickText('');
+        quickRef.current?.focus();
+      }
     }
   };
 
@@ -381,7 +407,7 @@ export default function DashboardView({
         onMenuToggle={onMenuToggle} onLock={onLock} />
 
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-[1120px] mx-auto px-4 lg:px-6 py-6 space-y-5 reveal-stagger">
+        <div className="max-w-[1100px] mx-auto px-4 lg:px-6 py-6 space-y-5 reveal-stagger">
 
           {/* Hero: where the day stands, and the two things you do most */}
           <div className="panel relative overflow-hidden px-5 py-5 sm:px-6">
@@ -419,12 +445,11 @@ export default function DashboardView({
                   <div className="overflow-hidden">
                     <form onSubmit={submitQuick} className="mt-3 flex items-center gap-2 max-w-[560px]">
                       <div className="relative flex-1">
-                        {quickMode === 'timer'
-                          ? <Timer size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
-                          : <Plus size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />}
+                        {(() => { const Icon = quickMode === 'timer' ? Timer : QUICK_ACTIONS.find(a => a.id === quickMode)?.icon || Plus;
+                          return <Icon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />; })()}
                         <input ref={quickRef} value={quickText} onChange={e => setQuickText(e.target.value)} tabIndex={quickMode ? 0 : -1}
                           onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setQuickMode(null); } }}
-                          placeholder={quickMode === 'timer' ? 'What are you working on?' : 'Add a task for today…'}
+                          placeholder={QUICK_ACTIONS.find(a => a.id === quickMode)?.placeholder || ''}
                           className="input-premium w-full h-9 pl-9 pr-3 rounded-lg text-[13px]" />
                       </div>
                       <button type="submit" tabIndex={quickMode ? 0 : -1} disabled={!quickText.trim()}

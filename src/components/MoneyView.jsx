@@ -6,7 +6,7 @@ import {
 } from '../services/money';
 import { IncomeSourcesTab, InvestmentsTab, LendingTab, EmiTab } from './MoneyExtras';
 import MoneyOverview from './MoneyOverview';
-import { PageHeader, Modal, Field, Select } from './ui';
+import { PageHeader, Modal, Field, Select, NewButton } from './ui';
 
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'JPY'];
 
@@ -92,10 +92,11 @@ export default function MoneyView({ onLock, onMenuToggle, showToast }) {
           </div>
           <button onClick={exportCsv} className="icon-btn hidden sm:inline-flex" title="Export CSV"><Download size={14} /></button>
           <button onClick={() => setSettingsOpen(true)} className="icon-btn" title="Currency"><Settings2 size={14} /></button>
+          <NewButton label="entry" />
         </>} />
 
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-[1100px] mx-auto px-4 lg:px-6 pt-4 pb-6 space-y-5 reveal-stagger">
+        <div className="max-w-[1100px] mx-auto px-4 lg:px-6 py-6 space-y-5 reveal-stagger">
           <div className="overflow-x-auto -mx-4 px-4 lg:mx-0 lg:px-0">
             <nav className="flex items-center gap-1 border-b border-white/[0.06] min-w-max" aria-label="Money sections">
               {MONEY_TABS.map(t => (

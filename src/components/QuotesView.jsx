@@ -31,7 +31,7 @@ function EditModal({ item, onClose }) {
   );
 }
 
-export default function QuotesView({ onLock, onMenuToggle, showToast, headerExtra }) {
+export default function QuotesView({ onLock, onMenuToggle, showToast, headerExtra, headerAction }) {
   const all = quotes.useAll();
   const [text, setText] = useState('');
   const [author, setAuthor] = useState('');
@@ -40,7 +40,7 @@ export default function QuotesView({ onLock, onMenuToggle, showToast, headerExtr
   const textRef = useRef(null);
 
   useEffect(() => {
-    const onNew = () => { if (textRef.current?.closest('[aria-hidden="false"]')) textRef.current.focus(); };
+    const onNew = () => { if (textRef.current?.closest('[aria-hidden="false"]') && textRef.current.offsetParent) textRef.current.focus(); };
     window.addEventListener('anonvault:new', onNew);
     return () => window.removeEventListener('anonvault:new', onNew);
   }, []);
@@ -58,9 +58,9 @@ export default function QuotesView({ onLock, onMenuToggle, showToast, headerExtr
 
   return (
     <div className="h-full flex flex-col">
-      <PageHeader title="Notes" headerChildren={headerExtra} stats={[{ value: all.length, label: 'saved', always: true }]} onMenuToggle={onMenuToggle} onLock={onLock} />
+      <PageHeader title="Notes" headerChildren={headerExtra} actions={headerAction} stats={[{ value: all.length, label: 'saved', always: true }]} onMenuToggle={onMenuToggle} onLock={onLock} />
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-[860px] mx-auto px-4 lg:px-6 py-6 space-y-5">
+        <div className="max-w-[1100px] mx-auto px-4 lg:px-6 py-6 space-y-5">
           <Card className="p-3">
             <form onSubmit={add} className="space-y-2">
               <textarea ref={textRef} value={text} onChange={e => setText(e.target.value)} rows={2}

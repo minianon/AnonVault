@@ -90,9 +90,11 @@ export function Breakdown({ title, note, items, fmt }) {
   );
 }
 
+const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+
 function RowActions({ children }) {
   return (
-    <div className="flex items-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+    <div className="flex items-center justify-end shrink-0 sm:w-[88px] opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
       {children}
     </div>
   );
@@ -108,6 +110,9 @@ function SourceModal({ initial, onClose }) {
   const [max, setMax] = useState(initial?.max != null ? String(initial.max) : '');
   const [frequency, setFrequency] = useState(initial?.frequency || 'monthly');
   const [category, setCategory] = useState(initial?.category || 'salary');
+  // When it arrives: day of month for monthly, a date for one-time / yearly.
+  const [payDay, setPayDay] = useState(initial?.pay_day ? String(initial.pay_day) : '');
+  const [payDate, setPayDate] = useState(initial?.pay_date || '');
   const companyList = companyStore.useAll();
   const [company, setCompany] = useState(() => companyById(companyStore.getAll(), initial?.company_id)?.name || '');
   const [error, setError] = useState('');
@@ -123,6 +128,8 @@ function SourceModal({ initial, onClose }) {
       amount: kind === 'fixed' ? num(amount) : null,
       min: kind === 'range' ? num(min) : null,
       max: kind === 'range' ? num(max) : null,
+      pay_day: frequency === 'monthly' && payDay ? Math.min(31, Math.max(1, Math.round(num(payDay)))) : null,
+      pay_date: (frequency === 'one-time' || frequency === 'yearly') && payDate ? payDate : null,
     };
     if (initial) incomeSources.update(initial.id, row); else incomeSources.add(row);
     onClose();
@@ -159,6 +166,16 @@ function SourceModal({ initial, onClose }) {
               options={INCOME_CATEGORIES.map(c => ({ value: c.id, label: c.label, color: c.color }))} />
           </Field>
         </div>
+        {frequency === 'monthly' && (
+          <Field label="Expected on day" hint="Optional. Day of the month it usually arrives; shown on the Calendar.">
+            {numInput(payDay, setPayDay, 'e.g. 1')}
+          </Field>
+        )}
+        {(frequency === 'one-time' || frequency === 'yearly') && (
+          <Field label="Expected on" hint={`Optional. Shown on the Calendar${frequency === 'yearly' ? ' every year' : ''}.`}>
+            <DateInput className="w-full" value={payDate} onChange={v => setPayDate(v || '')} clearable />
+          </Field>
+        )}
         <Field label="Company / client" hint="Optional. Type a new name and it's added to your list.">
           <Combo value={company} onChange={setCompany} placeholder="e.g. Acme Labs"
             suggestions={companyList.map(c => c.name)} inputClassName="h-9" ariaLabel="Company" />
@@ -257,7 +274,9 @@ export function IncomeSourcesTab({ month, fmt, showToast }) {
   const expectedLabel = (s) => {
     const f = FREQUENCIES.find(x => x.id === s.frequency)?.label.toLowerCase() || 'monthly';
     const amt = s.kind === 'range' ? `${fmt(s.min)}–${fmt(s.max)}` : fmt(s.amount);
-    return `${s.kind === 'range' ? 'Range' : 'Fixed'} · ${amt} ${f}`;
+    const when = s.frequency === 'monthly' && s.pay_day ? ` · on the ${ordinal(Number(s.pay_day))}`
+      : s.pay_date ? ` · on ${new Date(s.pay_date + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : '';
+    return `${s.kind === 'range' ? 'Range' : 'Fixed'} · ${amt} ${f}${when}`;
   };
 
   return (
@@ -303,15 +322,17 @@ export function IncomeSourcesTab({ month, fmt, showToast }) {
                   </div>
                   <Progress value={elo ? got / elo : got ? 1 : 0} tone={status === 'received' ? 'good' : 'neutral'} height={3} />
                 </div>
-                <MonthToggles
-                  months={s.frequency === 'one-time' ? [month] : [month, nextMonth]}
-                  isDone={m => receivedFrom(tx, s.id, m).length > 0}
-                  doneLabel="received" todoLabel="received"
-                  onDo={m => markReceived(s, m)} onUndo={m => undoReceived(s, m)} />
                 <RowActions>
                   <button onClick={() => setEditing(s)} className="icon-btn" title="Edit"><Pencil size={13} /></button>
                   <button onClick={() => remove(s)} className="icon-btn hover:!text-rose-400" title="Delete"><Trash2 size={13} /></button>
                 </RowActions>
+                <div className="flex sm:justify-end shrink-0 sm:w-[290px]">
+                  <MonthToggles
+                    months={s.frequency === 'one-time' ? [month] : [month, nextMonth]}
+                    isDone={m => receivedFrom(tx, s.id, m).length > 0}
+                    doneLabel="received" todoLabel="received"
+                    onDo={m => markReceived(s, m)} onUndo={m => undoReceived(s, m)} />
+                </div>
               </div>
             ))}
           </div>
@@ -1011,6 +1032,8 @@ function EmiModal({ initial, onClose }) {
   const [name, setName] = useState(initial?.name || '');
   const [amount, setAmount] = useState(initial?.emi_amount != null ? String(initial.emi_amount) : '');
   const [months, setMonths] = useState(initial?.total_months ? String(initial.total_months) : '');
+  const [dueDay, setDueDay] = useState(String(initial?.due_day || 5));
+  const [start, setStart] = useState(initial?.start_month || ymd().slice(0, 7));
   const [error, setError] = useState('');
 
   const save = e => {
@@ -1019,9 +1042,11 @@ function EmiModal({ initial, onClose }) {
     if (num(amount) <= 0) return setError('Enter the monthly amount.');
     const total = months.trim() === '' ? null : Math.round(num(months));
     if (total !== null && total <= 0) return setError('Months must be more than 0, or leave it empty.');
-    const row = { name: name.trim(), emi_amount: num(amount), total_months: total };
+    const day = Math.round(num(dueDay));
+    if (day < 1 || day > 31) return setError('Due day must be 1 to 31.');
+    const row = { name: name.trim(), emi_amount: num(amount), total_months: total, due_day: day, start_month: start || ymd().slice(0, 7) };
     if (initial) emis.update(initial.id, row);
-    else emis.add({ ...row, start_month: ymd().slice(0, 7), paid_before: 0, payments: [], closed: false });
+    else emis.add({ ...row, paid_before: 0, payments: [], closed: false });
     onClose();
   };
 
@@ -1035,6 +1060,12 @@ function EmiModal({ initial, onClose }) {
         <div className="grid grid-cols-2 gap-3">
           <Field label="Amount every month">{numInput(amount, setAmount, '0')}</Field>
           <Field label="For how many months" hint="Leave empty if it never ends.">{numInput(months, setMonths, 'No end')}</Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Due on day" hint="Shown on the Calendar every month.">{numInput(dueDay, setDueDay, '5')}</Field>
+          <Field label="First payment">
+            <input type="month" value={start} onChange={e => setStart(e.target.value)} className={inputCls} />
+          </Field>
         </div>
         {error && <p className="text-[12.5px] text-rose-400">{error}</p>}
         <button type="submit" className="hidden" />
@@ -1127,7 +1158,7 @@ export function EmiTab({ fmt, showToast }) {
                 <div className="min-w-0 flex-1 basis-[180px]">
                   <p className="text-[13.5px] text-slate-100 truncate">{e.name}</p>
                   <p className="text-[12px] text-slate-500 truncate">
-                    {fmt(st.amount)}/month · {st.endless ? `${st.paid} paid · no end date` : `${st.paid}/${st.total} paid`}
+                    {fmt(st.amount)}/month · due on the {ordinal(Number(e.due_day) || 1)} · {st.endless ? `${st.paid} paid · no end date` : `${st.paid}/${st.total} paid`}
                     {st.endMonth && <span> · ends {monthLabel(st.endMonth, { month: 'short', year: 'numeric' })}</span>}
                   </p>
                 </div>
@@ -1144,18 +1175,6 @@ export function EmiTab({ fmt, showToast }) {
                     </>
                   )}
                 </div>
-                {!st.done ? (
-                  <>
-                    {!st.paidThisMonth && <span className="text-[12px] text-amber-400 shrink-0">Due this month</span>}
-                    <MonthToggles
-                      months={[...new Set([thisMonth, ...(e.payments || []).filter(m => m >= thisMonth), st.nextMonth])].sort()}
-                      isDone={m => (e.payments || []).includes(m)}
-                      doneLabel="paid" todoLabel="paid"
-                      onDo={() => markPaid(e, st)} onUndo={m => undoPaid(e, m)} />
-                  </>
-                ) : (
-                  <button onClick={() => emis.update(e.id, { closed: false })} className="btn-ghost h-7 px-2.5 rounded-md text-[12px] cursor-pointer shrink-0">Reopen</button>
-                )}
                 <RowActions>
                   {!st.done && st.endless && (
                     <button onClick={() => emis.update(e.id, { closed: true })} className="icon-btn" title="Stop — no longer paying"><CheckCircle2 size={13} /></button>
@@ -1163,6 +1182,20 @@ export function EmiTab({ fmt, showToast }) {
                   <button onClick={() => setEditing(e)} className="icon-btn" title="Edit"><Pencil size={13} /></button>
                   <button onClick={() => remove(e)} className="icon-btn hover:!text-rose-400" title="Delete"><Trash2 size={13} /></button>
                 </RowActions>
+                <div className="flex items-center sm:justify-end gap-3 shrink-0 sm:w-[300px]">
+                  {!st.done ? (
+                    <>
+                      {!st.paidThisMonth && <span className="text-[12px] text-amber-400 shrink-0">Due this month</span>}
+                      <MonthToggles
+                        months={[...new Set([thisMonth, ...(e.payments || []).filter(m => m >= thisMonth), st.nextMonth])].sort()}
+                        isDone={m => (e.payments || []).includes(m)}
+                        doneLabel="paid" todoLabel="paid"
+                        onDo={() => markPaid(e, st)} onUndo={m => undoPaid(e, m)} />
+                    </>
+                  ) : (
+                    <button onClick={() => emis.update(e.id, { closed: false })} className="btn-ghost h-7 px-2.5 rounded-md text-[12px] cursor-pointer shrink-0">Reopen</button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

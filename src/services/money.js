@@ -406,3 +406,59 @@ export function detectRepeats(list, today = new Date()) {
   }
   return out.sort((a, b) => b.perMonth - a.perMonth);
 }
+
+/* ── money due, for the Calendar ──────────────────────────
+   Expected income (sources with a pay day/date), EMI instalments on their
+   due day and lending due dates, between two 'YYYY-MM-DD' keys. Day-to-day
+   spending stays in Money. */
+export function moneyDueBetween(emiList, loanList, from, to, today = new Date(), sourceList = [], txList = []) {
+  const out = [];
+  const todayKey = ymd(today);
+  // Income expected from your sources, ticked once it's logged as received.
+  for (const src of sourceList || []) {
+    if (!src || src.active === false) continue;
+    const dates = [];
+    if (src.frequency === 'monthly' && src.pay_day) {
+      for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = shiftMonth(m, 1)) {
+        dates.push(`${m}-${String(Math.min(Number(src.pay_day), daysInMonth(m))).padStart(2, '0')}`);
+      }
+    } else if (src.frequency === 'yearly' && src.pay_date) {
+      for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) dates.push(`${y}${src.pay_date.slice(4)}`);
+    } else if (src.frequency === 'one-time' && src.pay_date) dates.push(src.pay_date);
+    const [lo, hi] = src.kind === 'range' ? [Number(src.min) || 0, Number(src.max) || 0] : [Number(src.amount) || 0, Number(src.amount) || 0];
+    for (const date of dates) {
+      if (date < from || date > to) continue;
+      const got = receivedFrom(txList || [], src.id, src.frequency === 'yearly' ? date.slice(0, 4) : src.frequency === 'one-time' ? '' : date.slice(0, 7)).length > 0;
+      out.push({
+        date, id: `inc-${src.id}-${date}`, title: `Income · ${src.name}`,
+        sub: lo === hi ? formatMoney(lo) : `${formatMoney(lo)}–${formatMoney(hi)}`,
+        done: got, overdue: !got && date < todayKey, moneyTab: 'income',
+      });
+    }
+  }
+  for (const e of emiList || []) {
+    if (!e || e.closed || !e.due_day) continue;
+    const st = emiStats(e, today);
+    const payments = Array.isArray(e.payments) ? e.payments : [];
+    for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = shiftMonth(m, 1)) {
+      if (e.start_month && m < e.start_month) continue;
+      const paid = payments.includes(m);
+      // Unpaid months: only from the next one due, up to the last instalment.
+      if (!paid && (st.done || m < st.nextMonth || (st.endMonth && m > st.endMonth))) continue;
+      const date = `${m}-${String(Math.min(Number(e.due_day), daysInMonth(m))).padStart(2, '0')}`;
+      if (date < from || date > to) continue;
+      out.push({ date, id: `emi-${e.id}-${m}`, title: `EMI · ${e.name}`, sub: formatMoney(st.amount), done: paid, overdue: !paid && date < todayKey, moneyTab: 'emi' });
+    }
+  }
+  for (const l of loanList || []) {
+    if (!l?.due_date || l.settled || l.due_date < from || l.due_date > to) continue;
+    const left = outstanding(l);
+    if (!left) continue;
+    out.push({
+      date: l.due_date, id: `loan-${l.id}`,
+      title: l.direction === 'lent' ? `Get back from ${l.person}` : `Pay back ${l.person}`,
+      sub: formatMoney(left), done: false, overdue: l.due_date < todayKey, moneyTab: 'lending',
+    });
+  }
+  return out;
+}

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Plus, Search, Trash2, Pencil, X, AlertTriangle, Lightbulb, ExternalLink, Globe,
+  Search, Trash2, Pencil, X, AlertTriangle, Lightbulb, ExternalLink, Globe,
   ChevronLeft, ChevronRight, GripVertical, Maximize2, Star, Loader2, Tag, Clock,
   Rocket, Archive, ArchiveRestore, CheckSquare, Square, Pin, PinOff, Link2, Images,
   ImagePlus, Hash, Image as ImageIcon, Sparkles,
@@ -11,7 +11,7 @@ import { useArchive } from '../utils/useArchive';
 import { IDEA_STAGES, stageOf, stepsIn } from '../services/ideas';
 import { useListNav } from '../utils/useListNav';
 import BulkBar from './BulkBar';
-import { PageHeader, Empty, Card, Modal, Select } from './ui';
+import { PageHeader, Empty, Card, Modal, Select, NewButton } from './ui';
 import { EditorLayout, PropRow, TitleInput, DescriptionInput, SectionTitle, LinksEditor, DueField } from './editor';
 import { uploadIdeaImage } from '../services/supabase';
 import { formatDate } from '../utils/helpers';
@@ -795,10 +795,7 @@ export default function IdeaVaultView({
         onLock={onLock}
         headerChildren={headerExtra}
         actions={
-          <button onClick={() => handleOpenAdd()} className="btn-primary h-8 px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5">
-            <Plus size={14} />
-            <span className="hidden sm:inline">New idea</span>
-          </button>
+          <NewButton label="idea" onClick={() => handleOpenAdd()} />
         }
       />
 

@@ -4,7 +4,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Menu, Lock, X, ChevronDown, Check, Zap } from 'lucide-react';
+import { Menu, Lock, X, ChevronDown, Check, Zap, Plus } from 'lucide-react';
 
 /* Themed replacement for <select>. The menu is portalled to <body> with
    fixed positioning so it is never clipped by a modal or a scrolling card,
@@ -245,6 +245,19 @@ export function PageHeader({ title, subtitle, stats, onMenuToggle, onLock, actio
         )}
       </div>
     </header>
+  );
+}
+
+/** The one "add" button every section puts at the right of its header.
+    Without onClick it sends the same "new" signal as the N key, which each
+    section answers by opening or focusing its own add form. */
+export function NewButton({ label, onClick }) {
+  return (
+    <button type="button" title={`New ${label}`}
+      onClick={onClick || (() => window.dispatchEvent(new CustomEvent('anonvault:new')))}
+      className="btn-primary h-8 px-3 rounded-lg text-[13px] cursor-pointer inline-flex items-center gap-1.5 shrink-0">
+      <Plus size={14} /><span className="hidden sm:inline">New {label}</span><span className="sm:hidden">New</span>
+    </button>
   );
 }
 
