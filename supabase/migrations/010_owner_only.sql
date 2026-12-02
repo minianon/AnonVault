@@ -37,6 +37,7 @@ GRANT EXECUTE ON FUNCTION public.is_owner() TO anon, authenticated;
 DO $$
 DECLARE
   t TEXT;
+  p TEXT;
 BEGIN
   FOREACH t IN ARRAY ARRAY[
     'applications', 'ideas', 'tasks', 'task_completions', 'subtask_completions',
@@ -46,7 +47,11 @@ BEGIN
   ] LOOP
     IF to_regclass('public.' || t) IS NOT NULL THEN
       EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
-      EXECUTE format('DROP POLICY IF EXISTS owner_all ON public.%I', t);
+      -- Policies are OR-ed, so any older "Open Access" (USING true) policy would
+      -- keep the table public. Drop every policy, then add only the owner one.
+      FOR p IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = t LOOP
+        EXECUTE format('DROP POLICY %I ON public.%I', p, t);
+      END LOOP;
       EXECUTE format('CREATE POLICY owner_all ON public.%I FOR ALL TO authenticated USING (public.is_owner()) WITH CHECK (public.is_owner())', t);
     END IF;
   END LOOP;
