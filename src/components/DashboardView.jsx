@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Check, ChevronRight, Plus, Repeat2, Play, Square, CalendarClock, CalendarRange, KanbanSquare, TrendingUp, CircleDollarSign,
-  CheckSquare, Timer, X, AlertCircle, Zap, Lightbulb, Bookmark, Video,
+  CheckSquare, Timer, X, AlertCircle, Zap, Lightbulb, Bookmark,
 } from 'lucide-react';
 import {
   getTasksForDate, getTasksForDateSync, toggleTaskCompletion, toggleSubtaskCompletion,
@@ -13,7 +13,7 @@ import {
 import {
   transactions, useMoneySettings, formatMoney, monthKey, ymd,
   emis, emiStats, incomeSources, receivedFrom, payEmi, receiveIncome, monthLabel,
-  isExtraIncome, categoryMeta, parseIncome, EXTRA_INCOME_CATEGORIES,
+  isExtraIncome, categoryMeta,
 } from '../services/money';
 import { board, dueInfo, moveItem, addItem } from '../services/board';
 import { addIdea } from '../services/ideas';
@@ -39,8 +39,6 @@ const QUICK_ACTIONS = [
   { id: 'card', label: 'Card', icon: KanbanSquare, inline: true, placeholder: 'New card, e.g. call bank tomorrow 5pm #personal !high' },
   { id: 'idea', label: 'Idea', icon: Lightbulb, inline: true, placeholder: 'An idea, in a few words…' },
   { id: 'snippet', label: 'Note', icon: Bookmark, inline: true, placeholder: 'A snippet, quote or post idea…' },
-  { id: 'meetings', label: 'Meeting', icon: Video, section: 'Meetings' },
-  { id: 'income', label: 'Income', icon: TrendingUp, inline: true, placeholder: 'Extra income, e.g. 500 topmate' },
 ];
 
 /* Tasks done today as a ring. Fills smoothly when you tick things off. */
@@ -347,7 +345,7 @@ export default function DashboardView({
   /* ── hero ── */
   const [quickMode, setQuickMode] = useState(null); // null | an inline QUICK_ACTIONS id
   const [quickText, setQuickText] = useState('');
-  // The chip picked under the Snippet / Income box; null = default (income: guessed from the words).
+  // The 'Save as' chip under the Note box; null = Snippet.
   const [quickPick, setQuickPick] = useState(null);
   const quickRef = useRef(null);
   const go = (tab, moneyTab) => {
@@ -384,17 +382,6 @@ export default function DashboardView({
         setQuickText('');
         quickRef.current?.focus();
       }
-      return;
-    }
-    else if (quickMode === 'income') {
-      const inc = parseIncome(text);
-      if (!inc) { showToast?.('error', 'Start with the amount', 'e.g. 500 topmate'); return; }
-      inc.category = quickPick || inc.category;
-      saved = transactions.add({ type: 'income', amount: inc.amount, category: inc.category, note: inc.note, method: 'bank', date: ymd(), source_id: null });
-      const tx = saved;
-      showToast?.('success', `${formatMoney(inc.amount, settings.currency)} logged`, inc.note || categoryMeta(inc.category).label, 5000, { label: 'Undo', onClick: () => transactions.remove(tx.id) });
-      setQuickText('');
-      quickRef.current?.focus();
       return;
     }
     if (saved) {
@@ -463,9 +450,8 @@ export default function DashboardView({
                     {(() => {
                       const action = QUICK_ACTIONS.find(a => a.id === quickMode);
                       const Icon = action?.icon || Plus;
-                      const picker = quickMode === 'snippet' ? NOTE_KINDS : quickMode === 'income' ? EXTRA_INCOME_CATEGORIES : null;
-                      const guessed = quickMode === 'income' ? parseIncome(quickText) : null;
-                      const current = quickPick || (quickMode === 'snippet' ? 'snippets' : guessed?.category || 'other-in');
+                      const picker = quickMode === 'snippet' ? NOTE_KINDS : null;
+                                            const current = quickPick || 'snippets';
                       const where = {
                         card: 'Goes to Board · To do. Dates, #label and !high work too',
                         idea: 'Saved to Ideas as New',
@@ -485,8 +471,8 @@ export default function DashboardView({
                           </div>
                           <div className="flex items-center gap-2 px-2.5 py-2 border-t border-white/[0.05]">
                             {picker ? (
-                              <div className="flex flex-wrap items-center gap-1 min-w-0" role="radiogroup" aria-label={quickMode === 'snippet' ? 'Save as' : 'Kind of income'}>
-                                <span className="text-[11.5px] text-slate-500 mr-1">{quickMode === 'snippet' ? 'Save as' : 'Kind'}</span>
+                              <div className="flex flex-wrap items-center gap-1 min-w-0" role="radiogroup" aria-label="Save as">
+                                <span className="text-[11.5px] text-slate-500 mr-1">Save as</span>
                                 {picker.map(o => (
                                   <button key={o.id} type="button" role="radio" aria-checked={current === o.id} tabIndex={quickMode ? 0 : -1}
                                     onClick={() => { setQuickPick(o.id); quickRef.current?.focus(); }}
@@ -500,7 +486,6 @@ export default function DashboardView({
                               <span className="text-[11.5px] text-slate-500 truncate min-w-0">{where}</span>
                             )}
                             <div className="ml-auto flex items-center gap-2 shrink-0">
-                              {guessed && <span className="text-[12.5px] font-medium text-emerald-300 tabular-nums">+{formatMoney(guessed.amount, settings.currency)}</span>}
                               <span className="hidden sm:flex items-center text-[11px] text-slate-600"><span className="kbd">↵</span></span>
                               <button type="submit" tabIndex={quickMode ? 0 : -1} disabled={!quickText.trim()}
                                 className="btn-primary h-7 px-3 rounded-md text-[12.5px] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-default">
