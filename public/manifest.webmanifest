@@ -14,6 +14,11 @@
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
+  "share_target": {
+    "action": "/",
+    "method": "GET",
+    "params": { "title": "share_title", "text": "share_text", "url": "share_url" }
+  },
   "shortcuts": [
     { "name": "Today", "url": "/?tab=dashboard", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
     { "name": "Calendar", "url": "/?tab=calendar", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },

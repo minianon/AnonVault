@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bookmark, Pencil, Trash2, Search, Copy, ExternalLink } from 'lucide-react';
-import { snippets, addSnippet } from '../services/snippets';
+import { snippets, addSnippet, sharedOnLoad } from '../services/snippets';
 import { withProtocol, hostOf } from '../utils/links';
 import { PageHeader, Card, Empty, Modal, Field, inputCls } from './ui';
+
+let toldShared = false; // once per page load, even if the effect re-runs
 
 function EditModal({ item, onClose }) {
   const [text, setText] = useState(item.text);
@@ -39,6 +41,10 @@ export default function SnippetsView({ onLock, onMenuToggle, showToast }) {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null);
   const textRef = useRef(null);
+
+  useEffect(() => {
+    if (sharedOnLoad && !toldShared) { toldShared = true; showToast?.('success', 'Saved to Snippets', sharedOnLoad.text.slice(0, 60), 4000); }
+  }, [showToast]);
 
   useEffect(() => {
     const onNew = () => { if (textRef.current?.closest('[aria-hidden="false"]')) textRef.current.focus(); };

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NAV } from '../nav';
-import { Search, PanelLeftClose, PanelLeftOpen, Square, X, Lock } from 'lucide-react';
+import { Search, PanelLeftClose, PanelLeftOpen, Square, X, Lock, Download } from 'lucide-react';
 import Logo from './Logo';
 import { sessions, isRunning, durationMs, formatDuration, useNow, stopSession } from '../services/focus';
 import { board, dueInfo } from '../services/board';
@@ -32,7 +32,7 @@ function Collapse({ open, children }) {
   );
 }
 
-export default function Sidebar({ activeTab, setActiveTab, stats, mobileOpen, setMobileOpen, onOpenPalette, onLock }) {
+export default function Sidebar({ activeTab, setActiveTab, stats, mobileOpen, setMobileOpen, onOpenPalette, onLock, onBackup }) {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('anonvault_sidebar_collapsed') === 'true');
   const toggle = () => {
     setCollapsed(c => {
@@ -221,6 +221,9 @@ export default function Sidebar({ activeTab, setActiveTab, stats, mobileOpen, se
           <div className={`flex items-center gap-0.5 px-2.5 py-2 ${open ? '' : 'flex-col'}`}>
             {onLock && (
               <button onClick={onLock} className="icon-btn !w-8 !h-8" title="Lock workspace" aria-label="Lock workspace"><Lock size={14} /></button>
+            )}
+            {onBackup && (
+              <button onClick={onBackup} className="icon-btn !w-8 !h-8" title="Download a backup" aria-label="Download a backup"><Download size={14} /></button>
             )}
             {open && (
               <>
