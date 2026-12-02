@@ -36,8 +36,6 @@ const NOTE_KINDS = [
 ];
 
 const QUICK_ACTIONS = [
-  { id: 'task', label: 'Task', icon: Plus, inline: true, placeholder: 'Add a task for today…' },
-  { id: 'timer', label: 'Timer', icon: Play, inline: true, placeholder: 'What are you working on?' },
   { id: 'card', label: 'Card', icon: KanbanSquare, inline: true, placeholder: 'New card, e.g. call bank tomorrow 5pm #personal !high' },
   { id: 'idea', label: 'Idea', icon: Lightbulb, inline: true, placeholder: 'An idea, in a few words…' },
   { id: 'snippet', label: 'Note', icon: Bookmark, inline: true, placeholder: 'A snippet, quote or post idea…' },
@@ -370,54 +368,42 @@ export default function DashboardView({
     e.preventDefault();
     const text = quickText.trim();
     if (!text) return quickRef.current?.focus();
-    if (quickMode === 'task') {
-      setQuickText('');
-      await onQuickAddTask?.(text);
-      setTasks(getTasksForDateSync(todayStr));
-      quickRef.current?.focus();
-    } else if (quickMode === 'timer') {
-      if (startSession({ label: text })) {
-        showToast?.('success', 'Timer started', text);
-        setQuickText('');
-        setQuickMode(null);
-      }
-    } else {
-      // Card, idea or snippet: saved where it belongs, box stays open for the next one.
-      let saved = null;
-      if (quickMode === 'card') {
-        const p = parseCapture(text);
-        saved = addItem({ title: p.title, label: p.label || '', priority: p.priority || 'medium', due_date: p.date, due_time: p.time });
-      } else if (quickMode === 'idea') saved = addIdea({ title: text });
-      else if (quickMode === 'snippet') {
-        const kind = quickPick || 'snippets';
-        saved = kind === 'quotes' ? addQuote({ text }) : kind === 'posts' ? addPostNote(text) : addSnippet(fromShare({ text }));
-        if (saved) {
-          const label = NOTE_KINDS.find(k => k.id === kind).label;
-          showToast?.('success', `Saved as a ${label.toLowerCase()}`, saved.text, 4000, { label: 'Open', onClick: () => openNotes(setActiveTab, kind) });
-          setQuickText('');
-          quickRef.current?.focus();
-        }
-        return;
-      }
-      else if (quickMode === 'income') {
-        const inc = parseIncome(text);
-        if (!inc) { showToast?.('error', 'Start with the amount', 'e.g. 500 topmate'); return; }
-        inc.category = quickPick || inc.category;
-        saved = transactions.add({ type: 'income', amount: inc.amount, category: inc.category, note: inc.note, method: 'bank', date: ymd(), source_id: null });
-        const tx = saved;
-        showToast?.('success', `${formatMoney(inc.amount, settings.currency)} logged`, inc.note || categoryMeta(inc.category).label, 5000, { label: 'Undo', onClick: () => transactions.remove(tx.id) });
-        setQuickText('');
-        quickRef.current?.focus();
-        return;
-      }
+    // Saved where it belongs; the box stays open for the next one.
+    // (Tasks and timers have their own boxes in the cards below.)
+    let saved = null;
+    if (quickMode === 'card') {
+      const p = parseCapture(text);
+      saved = addItem({ title: p.title, label: p.label || '', priority: p.priority || 'medium', due_date: p.date, due_time: p.time });
+    } else if (quickMode === 'idea') saved = addIdea({ title: text });
+    else if (quickMode === 'snippet') {
+      const kind = quickPick || 'snippets';
+      saved = kind === 'quotes' ? addQuote({ text }) : kind === 'posts' ? addPostNote(text) : addSnippet(fromShare({ text }));
       if (saved) {
-        const where = { card: ['Card added to Board', 'board'], idea: ['Idea saved', 'ideas'], snippet: ['Saved to Snippets', null] }[quickMode];
-        showToast?.('success', where[0], saved.title || saved.text, 4000, {
-          label: 'Open', onClick: () => (where[1] ? setActiveTab(where[1]) : openNotes(setActiveTab, 'snippets')),
-        });
+        const label = NOTE_KINDS.find(k => k.id === kind).label;
+        showToast?.('success', `Saved as a ${label.toLowerCase()}`, saved.text, 4000, { label: 'Open', onClick: () => openNotes(setActiveTab, kind) });
         setQuickText('');
         quickRef.current?.focus();
       }
+      return;
+    }
+    else if (quickMode === 'income') {
+      const inc = parseIncome(text);
+      if (!inc) { showToast?.('error', 'Start with the amount', 'e.g. 500 topmate'); return; }
+      inc.category = quickPick || inc.category;
+      saved = transactions.add({ type: 'income', amount: inc.amount, category: inc.category, note: inc.note, method: 'bank', date: ymd(), source_id: null });
+      const tx = saved;
+      showToast?.('success', `${formatMoney(inc.amount, settings.currency)} logged`, inc.note || categoryMeta(inc.category).label, 5000, { label: 'Undo', onClick: () => transactions.remove(tx.id) });
+      setQuickText('');
+      quickRef.current?.focus();
+      return;
+    }
+    if (saved) {
+      const where = { card: ['Card added to Board', 'board'], idea: ['Idea saved', 'ideas'], snippet: ['Saved to Snippets', null] }[quickMode];
+      showToast?.('success', where[0], saved.title || saved.text, 4000, {
+        label: 'Open', onClick: () => (where[1] ? setActiveTab(where[1]) : openNotes(setActiveTab, 'snippets')),
+      });
+      setQuickText('');
+      quickRef.current?.focus();
     }
   };
 
@@ -481,8 +467,6 @@ export default function DashboardView({
                       const guessed = quickMode === 'income' ? parseIncome(quickText) : null;
                       const current = quickPick || (quickMode === 'snippet' ? 'snippets' : guessed?.category || 'other-in');
                       const where = {
-                        task: "Adds to today's checklist",
-                        timer: 'Starts a focus timer',
                         card: 'Goes to Board · To do. Dates, #label and !high work too',
                         idea: 'Saved to Ideas as New',
                       }[quickMode];
@@ -520,7 +504,7 @@ export default function DashboardView({
                               <span className="hidden sm:flex items-center text-[11px] text-slate-600"><span className="kbd">↵</span></span>
                               <button type="submit" tabIndex={quickMode ? 0 : -1} disabled={!quickText.trim()}
                                 className="btn-primary h-7 px-3 rounded-md text-[12.5px] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-default">
-                                {quickMode === 'timer' ? <><Play size={11} fill="currentColor" /> Start</> : 'Add'}
+                                Add
                               </button>
                             </div>
                           </div>
